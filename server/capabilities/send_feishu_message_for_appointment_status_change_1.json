@@ -1,0 +1,74 @@
+{
+  "id": "send_feishu_message_for_appointment_status_change_1",
+  "pluginKey": "@official-plugins/send-feishu-message",
+  "pluginVersion": "1.0.29",
+  "name": "预约状态变更发送飞书通知",
+  "description": "在预约状态发生变更时，给运营人员和管理员发送飞书消息通知",
+  "icon": "",
+  "paramsSchema": {
+    "required": [
+      "appointment_id",
+      "old_status",
+      "new_status",
+      "receiver_users"
+    ],
+    "type": "object",
+    "properties": {
+      "streamer_nickname": {
+        "type": "string",
+        "description": "主播昵称"
+      },
+      "streamer_sph_id": {
+        "description": "主播视频号ID",
+        "type": "string"
+      },
+      "receiver_groups": {
+        "type": "array",
+        "description": "接收消息的群组ID列表",
+        "items": {
+          "type": "string",
+          "description": "群组ID"
+        }
+      },
+      "appointment_id": {
+        "description": "预约记录ID",
+        "type": "string"
+      },
+      "old_status": {
+        "type": "string",
+        "description": "变更前的预约状态"
+      },
+      "new_status": {
+        "description": "变更后的预约状态",
+        "type": "string"
+      },
+      "receiver_users": {
+        "type": "array",
+        "description": "接收消息的用户ID列表",
+        "items": {
+          "description": "用户ID",
+          "type": "string"
+        }
+      }
+    }
+  },
+  "formValue": {
+    "buttons": [
+      {
+        "style": "primary",
+        "text": "查看预约详情",
+        "url": "/appointment/detail/{{input.appointment_id}}"
+      }
+    ],
+    "title": {
+      "title": "预约状态变更通知"
+    },
+    "content": "## 预约状态变更提醒\n\n预约ID：**{{input.appointment_id}}**\n\n主播昵称：**{{input.streamer_nickname}}**\n\n主播视频号ID：**{{input.streamer_sph_id}}**\n\n状态已从 **{{input.old_status}}** 变更为 **{{input.new_status}}**\n\n请相关人员及时处理。",
+    "receiverUserList": "{{input.receiver_users}}",
+    "receiverGroupList": "{{input.receiver_groups}}",
+    "sender": "bot"
+  },
+  "createdAt": 1786722724021,
+  "updatedAt": 1788867647026,
+  "createdBy": 7625907079542361274
+}

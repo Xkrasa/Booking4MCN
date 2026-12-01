@@ -1,0 +1,6 @@
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>MCN Booking Base</title>
+  <rect x="3" y="5" width="22" height="20" rx="3" stroke="#18181B" stroke-width="2"/>
+  <path d="M8 2.75V7.25M20 2.75V7.25M3 10H25" stroke="#18181B" stroke-width="2" stroke-linecap="round"/>
+  <path d="M8.5 17L12 20.5L19.5 13" stroke="#2563EB" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

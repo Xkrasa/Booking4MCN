@@ -1,0 +1,44 @@
+name: 缺陷报告
+description: 报告可复现的缺陷；安全漏洞请使用 SECURITY.md 的私密渠道
+title: '[Bug]: '
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请勿填写密码、Cookie/JWT、真实数据库连接串、个人身份信息、内部地址或未授权业务数据。安全漏洞不要在此公开。
+  - type: input
+    id: version
+    attributes:
+      label: 版本或 commit
+      description: 填写 package.json 版本、tag 或完整 commit；不要只写“最新版”。
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境
+      description: OS、Node/npm、PostgreSQL、Docker/浏览器版本及本地或 Compose 部署方式。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      description: 从干净状态开始的步骤、期望结果与实际结果。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 脱敏日志与补充信息
+      description: 只附相关日志、虚构截图和最小复现；标注外部飞书/数仓是否参与。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已阅读 README 与 SUPPORT，并删除所有秘密和真实业务数据。
+          required: true
+        - label: 这不是未修复安全漏洞的公开披露。
+          required: true

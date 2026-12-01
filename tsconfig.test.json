@@ -1,0 +1,36 @@
+{
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "types": ["node", "jest"],
+    "paths": {
+      "@server/*": ["server/*"],
+      "@shared/*": ["shared/*"],
+      "@/*": ["./client/src/*"]
+    }
+  },
+  "include": [
+    "test/unit/**/*",
+    "test/integration/**/*",
+    "test/helpers/**/*",
+    "server/**/*",
+    "shared/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "client",
+    "source_package",
+    "test/e2e-ui",
+    "test/unit/api-error.spec.ts",
+    "test/unit/async-state-components.spec.ts",
+    "test/unit/field-chip.spec.ts",
+    "test/unit/data-table.spec.ts",
+    "test/unit/makeup-slot-picker-grid.spec.ts",
+    "test/unit/image-upload-slot.spec.ts",
+    "test/unit/image-upload-session.spec.ts",
+    "test/unit/session-expired.spec.ts",
+    "test/unit/toast-feedback.spec.ts"
+  ]
+}

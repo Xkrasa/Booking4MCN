@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（请勿公开细节）
+    url: https://github.com/Xkrasa/Booking4MCN/security/advisories/new
+    about: 仅当仓库已启用 Private vulnerability reporting 时使用；其他渠道见 SECURITY.md。
+  - name: 使用与部署文档
+    url: https://github.com/Xkrasa/Booking4MCN#readme
+    about: 先查看 README、运维手册与支持入口。

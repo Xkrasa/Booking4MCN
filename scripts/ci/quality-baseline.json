@@ -1,0 +1,46 @@
+{
+  "maxChunkBytes": 1200000,
+  "typecheckExclusions": {
+    "tsconfig.app.json": [
+      "node_modules",
+      "dist",
+      "public",
+      "source_package",
+      "client/src/api/gen",
+      "client/src/components/business-ui/tiptap-editor",
+      "client/src/components/ui/streamdown.tsx",
+      "client/src/lib/shiki.ts"
+    ],
+    "tsconfig.node.json": [
+      "node_modules",
+      "dist",
+      "client",
+      "source_package",
+      "**/*.spec.ts",
+      "**/*.e2e-spec.ts",
+      "server/mcp/ui"
+    ],
+    "tsconfig.test.json": [
+      "node_modules",
+      "dist",
+      "client",
+      "source_package",
+      "test/e2e-ui",
+      "test/unit/api-error.spec.ts",
+      "test/unit/async-state-components.spec.ts",
+      "test/unit/field-chip.spec.ts",
+      "test/unit/data-table.spec.ts",
+      "test/unit/makeup-slot-picker-grid.spec.ts",
+      "test/unit/image-upload-slot.spec.ts",
+      "test/unit/image-upload-session.spec.ts",
+      "test/unit/session-expired.spec.ts",
+      "test/unit/toast-feedback.spec.ts"
+    ],
+    "tsconfig.scripts.json": [
+      "node_modules",
+      "dist",
+      "client",
+      "**/*.spec.ts"
+    ]
+  }
+}

@@ -1,0 +1,114 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Production builds
+dist/
+*/dist/
+build/
+*/build/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+*.log
+/logs/
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Coverage directory used by tools like istanbul
+coverage/
+*.lcov
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Temporary folders
+tmp/
+temp/
+.playwright-cli/
+
+# Lock files (keep package-lock.json for consistent installs)
+yarn.lock
+pnpm-lock.yaml
+
+# Cache files
+.eslintcache
+*.tsbuildinfo
+
+# swc wasm
+.swc
+
+# Playwright artifacts
+test-results/
+playwright-report/
+test/e2e-ui/artifacts/
+
+# Audit recordings (binary, must not enter git history)
+*.webm
+
+# Visual-check screenshots (binary; only the .html report and .json result are tracked)
+*.visual-check.*.png
+
+# Local e2e debug logs
+vite-e2e.log
+
+# Local codex helper
+.codex-tool.exe
+
+# Agent files
+.agent/
+.npm_cache
+# ZCode 本地工具的忽略清单（内容自动从 .gitignore 同步，属本机工具产物，不入库）
+.zcodeignore
+
+# Local skill installs（skills/ 为权威技能根目录；brooks-* 与 _shared 属一次性评审
+# 技能，用完即弃，不入库；.agents/skills/ 下同名副本同理）
+skills/_shared/
+skills/brooks-*/
+.agents/skills/_shared/
+.agents/skills/brooks-*/
+
+# Local agent tool artifacts
+.brooks-lint-history.json
+.commandcode/
+
+# Ad-hoc probe / debug scripts (may contain plaintext credentials)
+probe*.mjs
+probe*.js
+debug*.mjs
+scratch*/
+.scratch/
+
+# 内部/平台本地文件，不入开源仓库
+.agent-memory/
+.agents/
+skills/
+.claude/
+.spark/
+.spark_project
+.zcode/

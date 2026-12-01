@@ -1,0 +1,361 @@
+:root {
+  --button-outline: rgba(0,0,0, .10);
+  --badge-outline: rgba(0,0,0, .05);
+
+  /* Automatic computation of border around primary / danger buttons */
+  --opaque-button-border-intensity: -8; /* In terms of percentages */
+
+  /* Backgrounds applied on top of other backgrounds when hovered/active */
+  --elevate-1: rgba(0,0,0, .03);
+  --elevate-2: rgba(0,0,0, .08);
+
+  /* === AGENTS.md V2.0 Color System: Warm Minimalist (Notion / Apple) === */
+  --background: hsl(0 0% 98%);
+  --foreground: hsl(240 10% 3.9%);
+  --card: hsl(0 0% 100%);
+  --card-foreground: hsl(240 10% 3.9%);
+  --popover: hsl(0 0% 100%);
+  --popover-foreground: hsl(240 10% 3.9%);
+  --primary: hsl(240 5.9% 10%);
+  --primary-foreground: hsl(0 0% 100%);
+  --secondary: hsl(240 4.8% 95.9%);
+  --secondary-foreground: hsl(240 5.9% 10%);
+  --muted: hsl(240 4.8% 95.9%);
+  --muted-foreground: hsl(240 3.8% 46.1%);
+  --accent: hsl(240 4.8% 95.9%);
+  --accent-foreground: hsl(240 5.9% 10%);
+  --info: hsl(217 91% 60%);
+  --info-foreground: hsl(0 0% 100%);
+  --destructive: hsl(0 84% 60%);
+  --destructive-foreground: hsl(0 0% 100%);
+  --success: hsl(152 69% 38%);
+  --success-foreground: hsl(0 0% 100%);
+  --warning: hsl(38 92% 50%);
+  --warning-foreground: hsl(0 0% 100%);
+  --pending: hsl(240 5.9% 10%);
+  --pending-foreground: hsl(0 0% 100%);
+  --border: hsl(240 5.9% 90%);
+  --input: hsl(240 5.9% 90%);
+  --ring: hsl(240 5.9% 10%);
+  --chart-1: hsl(240 5.9% 10%);
+  --chart-2: hsl(38 92% 50%);
+  --chart-3: hsl(152 69% 38%);
+  --chart-4: hsl(217 91% 60%);
+  --chart-5: hsl(240 3.8% 46.1%);
+  --sidebar: hsl(0 0% 98%);
+  --sidebar-foreground: hsl(240 10% 3.9%);
+  --sidebar-primary: hsl(240 5.9% 10%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(240 4.8% 95.9%);
+  --sidebar-accent-foreground: hsl(240 5.9% 10%);
+  --sidebar-border: hsl(240 5.9% 90%);
+  --sidebar-ring: hsl(240 5.9% 10%);
+
+  /* Computed borders using hsl relative color syntax (aligned to theme tokens) */
+  --primary-border: hsl(from hsl(240 5.9% 10%) h s calc(l + var(--opaque-button-border-intensity)));
+  --secondary-border: hsl(from hsl(240 4.8% 95.9%) h s calc(l + var(--opaque-button-border-intensity)));
+  --destructive-border: hsl(from hsl(0 84% 60%) h s calc(l + var(--opaque-button-border-intensity)));
+  --accent-border: hsl(from hsl(240 4.8% 95.9%) h s calc(l + var(--opaque-button-border-intensity)));
+  --muted-border: hsl(from hsl(240 4.8% 95.9%) h s calc(l + var(--opaque-button-border-intensity)));
+  --card-border: hsl(240 5.9% 90%);
+
+  /* === AGENTS.md Typography: 使用系统中文字体，保留飞书运行期垫片 === */
+  --font-sans:
+    'LarkHackSafariFont', 'LarkEmojiFont', 'LarkChineseQuote', '-apple-system',
+    'BlinkMacSystemFont', 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  --font-serif:
+    ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+  --font-mono:
+    'JetBrains Mono', 'SF Mono', 'Cascadia Mono', 'Consolas',
+    'Source Code Pro', Menlo, monospace;
+
+  /* === AGENTS.md Visual Language: soft rounded === */
+  /* 0.5rem (8px) 为规范基线：派生 rounded-lg=8px / rounded-md=6px / rounded-sm=4px */
+  --radius: 0.5rem;
+  --shadow-x: 0px;
+  --shadow-y: 2px;
+  --shadow-blur: 12px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0.02;
+  --shadow-color: #000000;
+  --shadow-2xs: 0px 2px 12px 0px hsl(0 0% 0% / 0.01);
+  --shadow-xs: 0px 2px 12px 0px hsl(0 0% 0% / 0.01);
+  --shadow-sm:
+    0px 2px 12px 0px hsl(0 0% 0% / 0.02), 0px 1px 2px -1px hsl(0 0% 0% / 0.02);
+  --shadow:
+    0px 2px 12px 0px hsl(0 0% 0% / 0.02), 0px 1px 2px -1px hsl(0 0% 0% / 0.02);
+  --shadow-md:
+    0px 2px 12px 0px hsl(0 0% 0% / 0.02), 0px 2px 4px -1px hsl(0 0% 0% / 0.02);
+  --shadow-lg:
+    0px 2px 12px 0px hsl(0 0% 0% / 0.02), 0px 4px 6px -1px hsl(0 0% 0% / 0.02);
+  --shadow-xl:
+    0px 2px 12px 0px hsl(0 0% 0% / 0.02), 0px 8px 10px -1px hsl(0 0% 0% / 0.02);
+  --shadow-2xl: 0px 2px 12px 0px hsl(0 0% 0% / 0.05);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+}
+
+/* ============================================================================
+   色调阶梯令牌（tone tokens）
+   ----------------------------------------------------------------------------
+   本层是**唯一持有具体色值的地方**。业务代码只允许引用 tone-* 令牌，不得再写
+   具体色阶类名（如 bg-amber-50）。
+
+   为什么必须写成字面 hex、不得写成 var(--color-amber-50) 之类：
+   历史平台主题曾覆写了 14 个 Tailwind 色族，因此必须用字面 hex 值保持与
+   Tailwind 原生调色板一致，并由 test/unit/design-tokens.spec.ts 守住。
+
+   当前取值 = **Tailwind 原生调色板值**（取值口径见
+   docs/adr/0007-tone-tokens-are-literal-and-self-owned.md）。这正是 AGENTS.md
+   写作时假设的那套值，规范与实现由此重新对齐。
+   test/unit/design-tokens.spec.ts 会逐条比对 node_modules/tailwindcss/theme.css，
+   确保取值永远等于 Tailwind 原生值；平台若要改上游调色板，不再影响本应用。
+    ============================================================================ */
+@theme {
+  /* 已确认 / 已预约 / 已占（= Tailwind blue） */
+  --color-tone-confirmed-50: oklch(97% 0.014 254.604);
+  --color-tone-confirmed-200: oklch(88.2% 0.059 254.128);
+  --color-tone-confirmed-500: oklch(62.3% 0.214 259.815);
+  --color-tone-confirmed-600: oklch(54.6% 0.245 262.881);
+  --color-tone-confirmed-700: oklch(48.8% 0.243 264.376);
+  --color-tone-confirmed-800: oklch(42.4% 0.199 265.638);
+  --color-tone-confirmed-900: oklch(37.9% 0.146 265.522);
+  --color-tone-confirmed-950: oklch(28.2% 0.091 267.935);
+
+  /* 需要关注：待审批 / 冲突 / 挂起 / 迟到 / 各类提示（= Tailwind amber） */
+  --color-tone-attention-50: oklch(98.7% 0.022 95.277);
+  --color-tone-attention-100: oklch(96.2% 0.059 95.617);
+  --color-tone-attention-200: oklch(92.4% 0.12 95.746);
+  --color-tone-attention-300: oklch(87.9% 0.169 91.605);
+  --color-tone-attention-400: oklch(82.8% 0.189 84.429);
+  --color-tone-attention-500: oklch(76.9% 0.188 70.08);
+  --color-tone-attention-600: oklch(66.6% 0.179 58.318);
+  --color-tone-attention-700: oklch(55.5% 0.163 48.998);
+  --color-tone-attention-800: oklch(47.3% 0.137 46.201);
+  --color-tone-attention-900: oklch(41.4% 0.112 45.904);
+  --color-tone-attention-950: oklch(27.9% 0.077 45.635);
+
+  /* 正常 / 成功 / 已上传（= Tailwind emerald） */
+  --color-tone-ok-50: oklch(97.9% 0.021 166.113);
+  --color-tone-ok-200: oklch(90.5% 0.093 164.15);
+  --color-tone-ok-300: oklch(84.5% 0.143 164.978);
+  --color-tone-ok-500: oklch(69.6% 0.17 162.48);
+  --color-tone-ok-600: oklch(59.6% 0.145 163.225);
+  --color-tone-ok-700: oklch(50.8% 0.118 165.612);
+  --color-tone-ok-800: oklch(43.2% 0.095 166.913);
+  --color-tone-ok-900: oklch(37.8% 0.077 168.94);
+  --color-tone-ok-950: oklch(26.2% 0.051 172.552);
+
+  /* 违约 / 爽约 / 缺席（= Tailwind rose；原 red 双源已收敛到本条） */
+  --color-tone-breach-50: oklch(96.9% 0.015 12.422);
+  --color-tone-breach-200: oklch(89.2% 0.058 10.001);
+  --color-tone-breach-300: oklch(81% 0.117 11.638);
+  --color-tone-breach-500: oklch(64.5% 0.246 16.439);
+  --color-tone-breach-600: oklch(58.6% 0.253 17.585);
+  --color-tone-breach-700: oklch(51.4% 0.222 16.935);
+  --color-tone-breach-800: oklch(45.5% 0.188 13.697);
+  --color-tone-breach-900: oklch(41% 0.159 10.272);
+  --color-tone-breach-950: oklch(27.1% 0.105 12.094);
+
+  /* 封禁 / 风控 / 危险（= Tailwind red）。
+     与既有语义令牌 --destructive 区分：危险操作按钮用 destructive，风控状态块用 tone-danger。 */
+  --color-tone-danger-50: oklch(97.1% 0.013 17.38);
+  --color-tone-danger-200: oklch(88.5% 0.062 18.334);
+  --color-tone-danger-500: oklch(63.7% 0.237 25.331);
+  --color-tone-danger-600: oklch(57.7% 0.245 27.325);
+  --color-tone-danger-700: oklch(50.5% 0.213 27.518);
+  --color-tone-danger-800: oklch(44.4% 0.177 26.899);
+  --color-tone-danger-900: oklch(39.6% 0.141 25.723);
+
+  /* 已关闭 / 禁用 / 维保 / 次级文字（= Tailwind zinc） */
+  --color-tone-neutral-50: oklch(98.5% 0 0);
+  --color-tone-neutral-100: oklch(96.7% 0.001 286.375);
+  --color-tone-neutral-200: oklch(92% 0.004 286.32);
+  --color-tone-neutral-300: oklch(87.1% 0.006 286.286);
+  --color-tone-neutral-400: oklch(70.5% 0.015 286.067);
+  --color-tone-neutral-500: oklch(55.2% 0.016 285.938);
+  --color-tone-neutral-600: oklch(44.2% 0.017 285.786);
+  --color-tone-neutral-700: oklch(37% 0.013 285.805);
+  --color-tone-neutral-900: oklch(21% 0.006 285.885);
+  --color-tone-neutral-950: oklch(14.1% 0.005 285.823);
+
+  /* 预约类型标签（= Tailwind indigo / purple） */
+  --color-tone-type-trial-50: oklch(96.2% 0.018 272.314);
+  --color-tone-type-trial-200: oklch(87% 0.065 274.039);
+  --color-tone-type-trial-700: oklch(45.7% 0.24 277.023);
+  --color-tone-type-video-50: oklch(97.7% 0.014 308.299);
+  --color-tone-type-video-200: oklch(90.2% 0.063 306.703);
+  --color-tone-type-video-700: oklch(49.6% 0.265 301.924);
+  /* 主播形态标签（= Tailwind teal）：线上主播。ADR-0022 决策 7。
+     只表达「这个人不进直播间」，不是状态，因此独立于 confirmed/attention 家族。 */
+  --color-tone-type-online-50: oklch(98.4% 0.014 180.72);
+  --color-tone-type-online-200: oklch(91% 0.096 180.426);
+  --color-tone-type-online-700: oklch(51.1% 0.096 186.391);
+
+  /* 外部身份（= Tailwind blue）。外部用户/外部群 chip 的三档制：
+     50=chip 底 / 200=chip 边 / 700=chip 文字（FieldChip 配方）。
+     原业务组件手写 bg-blue-500/20 text-blue-900（且渲染随平台覆写漂移）的令牌化归位。 */
+  --color-tone-external-50: oklch(97% 0.014 254.604);
+  --color-tone-external-200: oklch(88.2% 0.059 254.128);
+  --color-tone-external-700: oklch(48.8% 0.243 264.376);
+
+  /* 绑定组标签（= Tailwind sky）。排班资源面板直播间行「可预约范围」的绑定组 chip
+     三档制：50=chip 底 / 200=chip 边 / 700=chip 文字（FieldChip 配方）。
+     与 external（blue）可区分：sky 色相把「房间 × 数仓组」的配置标签与
+     「人员/群组选择器的外部身份」分开，二者语义不同源，不互相挪用。 */
+  --color-tone-group-50: oklch(97.7% 0.013 236.62);
+  --color-tone-group-200: oklch(90.1% 0.058 230.902);
+  --color-tone-group-700: oklch(50% 0.134 242.749);
+
+  /* 当前时刻 / 今日强调（日历日期 chip 的"今天/选中"定位符）。
+     值等于 rose，但语义独立：把一个"选中强调"命名为"违约"会在任一侧换色时造成误改。 */
+  --color-tone-current-500: oklch(64.5% 0.246 16.439);
+  --color-tone-current-600: oklch(58.6% 0.253 17.585);
+
+  /* 业务度量色（= Tailwind emerald-600 / sky-600） */
+  --color-tone-metric-revenue: oklch(59.6% 0.145 163.225);
+  --color-tone-metric-duration: oklch(58.8% 0.158 241.966);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-pending: var(--pending);
+  --color-pending-foreground: var(--pending-foreground);
+  --color-border: var(--border);
+  --color-card-border: var(--card-border);
+  --color-primary-border: var(--primary-border);
+  --color-secondary-border: var(--secondary-border);
+  --color-destructive-border: var(--destructive-border);
+  --color-accent-border: var(--accent-border);
+  --color-muted-border: var(--muted-border);
+  --color-button-outline: var(--button-outline);
+  --color-badge-outline: var(--badge-outline);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+  --font-serif: var(--font-serif);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-2xs: var(--shadow-2xs);
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow: var(--shadow);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-2xl: var(--shadow-2xl);
+}
+
+@layer utilities {
+  /* Hide ugly search cancel button in Chrome until we can style it properly */
+  input[type="search"]::-webkit-search-cancel-button {
+    @apply hidden;
+  }
+
+  /* Placeholder styling for contentEditable div */
+  [contenteditable][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: var(--muted-foreground);
+    pointer-events: none;
+  }
+
+  .no-default-hover-elevate {}
+  .no-default-active-elevate {}
+
+  .toggle-elevate::before,
+  .toggle-elevate-2::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0px;
+    border-radius: inherit;
+    z-index: -1;
+  }
+
+  .toggle-elevate.toggle-elevated::before {
+    background-color: var(--elevate-2);
+  }
+
+  .border.toggle-elevate::before {
+    inset: -1px;
+  }
+
+  .hover-elevate:not(.no-default-hover-elevate),
+  .active-elevate:not(.no-default-active-elevate),
+  .hover-elevate-2:not(.no-default-hover-elevate),
+  .active-elevate-2:not(.no-default-active-elevate) {
+    position: relative;
+    z-index: 0;
+  }
+
+  .hover-elevate:not(.no-default-hover-elevate)::after,
+  .active-elevate:not(.no-default-active-elevate)::after,
+  .hover-elevate-2:not(.no-default-hover-elevate)::after,
+  .active-elevate-2:not(.no-default-active-elevate)::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0px;
+    border-radius: inherit;
+    z-index: 999;
+  }
+
+  .hover-elevate:hover:not(.no-default-hover-elevate)::after,
+  .active-elevate:active:not(.no-default-active-elevate)::after {
+    background-color: var(--elevate-1);
+  }
+
+  .hover-elevate-2:hover:not(.no-default-hover-elevate)::after,
+  .active-elevate-2:active:not(.no-default-active-elevate)::after {
+    background-color: var(--elevate-2);
+  }
+
+  .border.hover-elevate:not(.no-hover-interaction-elevate)::after,
+  .border.active-elevate:not(.no-active-interaction-elevate)::after,
+  .border.hover-elevate-2:not(.no-hover-interaction-elevate)::after,
+  .border.active-elevate-2:not(.no-active-interaction-elevate)::after {
+    inset: -1px;
+  }
+}

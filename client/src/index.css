@@ -1,0 +1,63 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./tailwind-theme.css";
+@import "./typography.css";
+
+@source "../../node_modules/streamdown/dist/*.js";
+@config "../../tailwind.config.ts";
+
+/* 全局数字等宽（tabular-nums）；仅在 2x+ 高分屏开启 grayscale 抗锯齿，常规屏保留 Windows ClearType 原生锐度 */
+@layer base {
+  body {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
+    body {
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* 房间维保（OOO）斜条纹：温润灰白条纹，禁用态可视化 */
+.maintenance-stripes {
+  background-image: repeating-linear-gradient(
+    45deg,
+    hsl(240 5% 93%) 0px,
+    hsl(240 5% 93%) 5px,
+    hsl(240 5% 97%) 5px,
+    hsl(240 5% 97%) 10px
+  );
+}
+
+/* 时段管控已关闭：浅玫红斜纹底（对齐 tone-breach-50/200） */
+.slot-closed-stripes {
+  background-color: var(--color-tone-breach-50);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 5px,
+    color-mix(in oklch, var(--color-tone-breach-200) 55%, transparent) 5px 10px
+  );
+}
+
+/* 时段管控已暂停 / 调休：浅琥珀斜纹底（对齐 tone-attention-50/200） */
+.slot-paused-stripes {
+  background-color: var(--color-tone-attention-50);
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent 0 5px,
+    color-mix(in oklch, var(--color-tone-attention-200) 60%, transparent) 5px 10px
+  );
+}

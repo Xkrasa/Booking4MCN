@@ -1,0 +1,221 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  HUSKY: 0
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org
+  PLAYWRIGHT_JSON_OUTPUT_NAME: playwright-results.json
+
+jobs:
+  quality:
+    name: Install, quality gates and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: Install exactly from lockfile
+        run: npm ci --no-audit --no-fund
+      - name: ESLint
+        run: npm run eslint
+      - name: Stylelint
+        run: npm run stylelint
+      - name: TypeScript
+        run: npm run type:check
+      - name: Design tokens
+        run: npm run check:design-tokens
+      - name: Unit tests and repository compliance
+        run: npm test -- --runInBand --ci --json --outputFile=unit-results.json
+      - name: Require executed unit tests
+        run: node scripts/ci/verify-ci-results.js jest unit-results.json
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high --registry=https://registry.npmjs.org
+      - name: Production dependency licenses
+        run: node scripts/ci/check-licenses.js
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Production build
+        run: npm run build:prod
+      - name: Chunk and type coverage baselines
+        run: node scripts/ci/check-quality-baseline.js
+  integration:
+    name: PostgreSQL migrations, seed and integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci-only-postgres-password
+          POSTGRES_DB: booking_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U ci -d booking_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://ci:ci-only-postgres-password@127.0.0.1:5432/booking_test
+      TEST_DATABASE_URL: postgres://ci:ci-only-postgres-password@127.0.0.1:5432/booking_test
+      TEST_DB_ALLOW: true
+      JWT_SECRET: ci-only-jwt-secret-32-characters-minimum
+      INIT_ADMIN_PASSWORD: ci-only-admin-password
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci --no-audit --no-fund
+      - name: Migrate empty database
+        run: npm run db:migrate
+      - name: Seed empty database
+        run: npm run db:seed
+      - name: Real PostgreSQL integration tests
+        run: npm run test:integration -- --ci --json --outputFile=integration-results.json
+      - name: Require non-skipped integration tests
+        run: node scripts/ci/verify-ci-results.js jest integration-results.json
+
+  playwright:
+    name: Chromium end-to-end tests
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: Install exactly from lockfile
+        run: npm ci --no-audit --no-fund
+      - name: Install the lockfile-selected Chromium and its system libraries
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Playwright tests
+        run: npm run test:e2e-ui -- --reporter=list,json
+      - name: Require non-skipped Playwright tests
+        run: node scripts/ci/verify-ci-results.js playwright playwright-results.json
+      - name: Upload only standard failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: playwright-diagnostics
+          path: |
+            test-results/playwright/
+            playwright-report/
+            playwright-results.json
+          retention-days: 7
+          if-no-files-found: ignore
+
+  docker-smoke:
+    name: Docker empty-volume cold start and restart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_PROJECT_NAME: booking-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      POSTGRES_USER: ci
+      POSTGRES_PASSWORD: ci-only-postgres-password
+      POSTGRES_DB: booking_test
+      JWT_SECRET: ci-only-jwt-secret-32-characters-minimum
+      INIT_ADMIN_PASSWORD: ci-only-admin-password
+      APP_PORT: '3000'
+      APP_PUBLIC_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build production image
+        run: docker compose build
+      - name: Start from newly-created empty volumes
+        run: docker compose up -d --force-recreate
+      - name: Wait for health and verify login
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --show-error http://127.0.0.1:3000/ready >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo 'Application did not become ready within 180 seconds' >&2
+              exit 1
+            fi
+            sleep 3
+          done
+          # 生产 Cookie 带 Secure；本地 HTTP 冒烟只验证认证端点，不回传 Cookie。
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --header 'Content-Type: application/json' \
+            --data '{"username":"admin","password":"ci-only-admin-password"}' \
+            http://127.0.0.1:3000/api/auth/login)"
+          test "$status" = '200'
+      - name: Restart and verify persisted login account
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose restart app
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent --show-error http://127.0.0.1:3000/ready >/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              echo 'Application did not recover within 180 seconds after restart' >&2
+              exit 1
+            fi
+            sleep 3
+          done
+          status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --header 'Content-Type: application/json' \
+            --data '{"username":"admin","password":"ci-only-admin-password"}' \
+            http://127.0.0.1:3000/api/auth/login)"
+          test "$status" = '200'
+      - name: Show sanitized service diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          docker compose ps --all
+          docker compose logs --no-color --tail=200 2>&1 | node -e '
+            let text = "";
+            process.stdin.on("data", chunk => { text += chunk; });
+            process.stdin.on("end", () => {
+              const secrets = [
+                process.env.POSTGRES_PASSWORD,
+                process.env.JWT_SECRET,
+                process.env.INIT_ADMIN_PASSWORD,
+              ].filter(Boolean);
+              for (const secret of secrets) text = text.split(secret).join("[REDACTED]");
+              text = text.replace(/(mcn_session=)[^;\s]+/g, "$1[REDACTED]");
+              process.stdout.write(text);
+            });
+          '
+      - name: Remove containers and empty test volumes
+        if: always()
+        run: docker compose down --volumes --remove-orphans

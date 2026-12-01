@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.node.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "incremental": false,
+    "rootDir": ".",
+    "outDir": "./dist"
+  },
+  "include": ["scripts/seed.ts", "scripts/migrate.ts", "server/**/*.ts", "shared/**/*.ts"],
+  "exclude": ["node_modules", "dist", "client", "**/*.spec.ts"]
+}
