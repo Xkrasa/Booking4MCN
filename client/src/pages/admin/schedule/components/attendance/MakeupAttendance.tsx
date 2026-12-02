@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Loader2, Save, Clock, AlertTriangle } from 'lucide-react';
+import { Loader2, Save, Clock, AlertTriangle, Download } from 'lucide-react';
+import { downloadCsv } from '@/lib/export-download';
 import { toast } from 'sonner';
 import { extractApiErrorMessage } from '@/lib/api-error';
 import { notifyActionSuccess } from '@/lib/toast-feedback';
@@ -246,30 +247,59 @@ const MakeupAttendance: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <DateField
-          value={date}
-          onChange={handleDateChange}
-          placeholder="选择日期"
-          className="h-8 w-36 text-xs font-sans tabular-nums"
-        />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <DateField
+            value={date}
+            onChange={handleDateChange}
+            placeholder="选择日期"
+            className="h-8 w-36 text-xs font-sans tabular-nums"
+          />
+          <Button
+            type="button"
+            variant={date === yesterdayStr ? 'default' : 'outline'}
+            size="sm"
+            className="h-8 text-xs px-2.5"
+            onClick={() => handleDateChange(yesterdayStr)}
+          >
+            昨天
+          </Button>
+          <Button
+            type="button"
+            variant={date === todayStr ? 'default' : 'outline'}
+            size="sm"
+            className="h-8 text-xs px-2.5"
+            onClick={() => handleDateChange(todayStr)}
+          >
+            今天
+          </Button>
+        </div>
         <Button
           type="button"
-          variant={date === yesterdayStr ? 'default' : 'outline'}
+          variant="outline"
           size="sm"
-          className="h-8 text-xs px-2.5"
-          onClick={() => handleDateChange(yesterdayStr)}
+          className="h-8 text-xs px-2.5 gap-1.5"
+          disabled={items.length === 0}
+          onClick={() =>
+            downloadCsv(
+              `makeup-attendance-${date}.csv`,
+              ['日期', '档位', '档位开始', '妆造师', '主播', '到岗时间', '判定', '人工原因', '是否豁免'],
+              items.map((it) => [
+                date,
+                it.slotName,
+                it.slotStartTime,
+                it.artistName,
+                it.associatedStreamer ?? '',
+                it.actualArriveTime ?? '',
+                it.verdict ? (VERDICT_META[it.verdict]?.label ?? it.verdict) : '未录入',
+                it.reason ?? '',
+                it.waived ? '是' : '否',
+              ]),
+            )
+          }
         >
-          昨天
-        </Button>
-        <Button
-          type="button"
-          variant={date === todayStr ? 'default' : 'outline'}
-          size="sm"
-          className="h-8 text-xs px-2.5"
-          onClick={() => handleDateChange(todayStr)}
-        >
-          今天
+          <Download className="size-3.5" />
+          导出 CSV
         </Button>
       </div>
 

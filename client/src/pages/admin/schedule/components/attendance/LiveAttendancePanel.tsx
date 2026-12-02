@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
-import { AlertTriangle, Loader2, Play, Save } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, Play, Save } from 'lucide-react';
+import { downloadCsv } from '@/lib/export-download';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -335,20 +336,49 @@ const LiveAttendancePanel: React.FC = () => {
           </Button>
         </div>
 
-        <Button
-          type="button"
-          size="sm"
-          className="h-8 text-xs px-3 gap-1.5"
-          disabled={checkMutation.isPending}
-          onClick={() => void handleRunCheck()}
-        >
-          {checkMutation.isPending ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Play className="size-3.5" />
-          )}
-          执行自动判定（{date}）
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 text-xs px-2.5 gap-1.5"
+            disabled={items.length === 0}
+            onClick={() =>
+              downloadCsv(
+                `live-attendance-${date}.csv`,
+                ['日期', '直播间', '时段', '主播', '主播编码', '运营', '当前判定', '人工原因', '是否豁免'],
+                items.map((it) => [
+                  date,
+                  it.roomName,
+                  formatSlot(it.startHour, it.endHour),
+                  it.streamerNickname,
+                  it.streamerSphId ?? '',
+                  it.operatorName ?? '',
+                  it.verdict ? VERDICT_META[it.verdict].label : '待判定',
+                  it.reason ?? '',
+                  it.waived ? '是' : '否',
+                ]),
+              )
+            }
+          >
+            <Download className="size-3.5" />
+            导出 CSV
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 text-xs px-3 gap-1.5"
+            disabled={checkMutation.isPending}
+            onClick={() => void handleRunCheck()}
+          >
+            {checkMutation.isPending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Play className="size-3.5" />
+            )}
+            执行自动判定（{date}）
+          </Button>
+        </div>
       </div>
 
       <p className="text-xs text-muted-foreground">

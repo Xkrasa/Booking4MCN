@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { AsyncPanelShell } from '@/components/states';
@@ -6,6 +7,7 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { MobileGroupList } from './components/MobileGroupList';
 import { ScheduleBoard } from './components/ScheduleBoard';
 import { ScheduleCards, type ScheduleCardItem } from './components/ScheduleCards';
+import { DayRoomMatrix } from './components/DayRoomMatrix';
 import { EditBookingDialog } from './components/EditBookingDialog';
 import { CancelMakeupDialog } from './components/CancelMakeupDialog';
 import { FeedbackDialog } from './components/FeedbackDialog';
@@ -22,26 +24,41 @@ import {
   formatScheduleHour,
 } from '@shared/schedule-board';
 import { toast } from 'sonner';
-import { useMyRoles } from '@/hooks/use-user-profile';
+import { hasPermission, useMyRoles } from '@/hooks/use-user-profile';
+import { useLiveRooms } from '@/api/booking-queries';
+import { downloadCsv } from '@/lib/export-download';
 import { Button } from '@/components/ui/button';
 
 const ScheduleOverview: React.FC = () => {
+  const navigate = useNavigate();
   const {
-    type, viewMode, selectedRoomId, setSelectedRoomId, weekStart, weekStartKey, weekDays,
+    type, viewMode, matrixDate, selectedRoomId, setSelectedRoomId, weekStart, weekStartKey, weekDays,
     rooms, dailySchedule, dailyStatusByDate, maintenanceByDate, maintenanceStatusByDate,
+    daySchedule, dayMaintenanceBlocks,
     degradedMetrics, degradedMaintenance,
     loading, hasError, retrySchedule, refreshWeekly, updateSearchParams,
   } = useScheduleData();
-  const { roles, isAuthorizing } = useMyRoles();
+  const { roles, permissions, isAuthorizing } = useMyRoles();
   const isAdmin: boolean = roles.includes('admin');
   // 调试视图对管理员与运营开放：运营只读查看占用，强制取消仍限管理员
   const canViewDebug: boolean = isAdmin || roles.includes('operator');
   // 妆造师（非管理员）：限制妆造图/上镜图等面板能力
   const isMakeupArtistUser: boolean = roles.includes('makeup_artist') && !roles.includes('admin');
+  const canCreateLiveBooking =
+    hasPermission(permissions, 'live_booking.create') || isAdmin;
 
   // 无调试视图权限时深链 ?type=debug 早返回不成立，主渲染路径按直播视图渲染；
   // 所有「视图相关」分支一律读 gridType，避免 'debug' 流入只认 streamer/makeup 的逻辑
   const gridType: 'streamer' | 'makeup' = type === 'debug' ? 'streamer' : type;
+
+  // 仅全房日矩阵 + 直播域 + 持建单权限时拉取当前用户可约房间集合（守住 ADR-0023）
+  const liveRoomsQuery = useLiveRooms(
+    viewMode === 'matrix' && gridType === 'streamer' && canCreateLiveBooking,
+  );
+  const bookableRoomIds = useMemo(
+    () => new Set((liveRoomsQuery.data ?? []).map((r) => r.id)),
+    [liveRoomsQuery.data],
+  );
 
   // 调试视图仅管理员与运营可见：其余角色经 URL 直达时回退到直播视图（type 置空）。
   // 必须等角色查询落定再判定，否则管理员深链会在角色加载中被抢跑重置
@@ -291,6 +308,135 @@ const ScheduleOverview: React.FC = () => {
     });
   };
 
+  const prevMatrixDate = () => {
+    updateSearchParams({
+      date: dayjs(matrixDate).subtract(1, 'day').format('YYYY-MM-DD'),
+    });
+  };
+
+  const nextMatrixDate = () => {
+    updateSearchParams({
+      date: dayjs(matrixDate).add(1, 'day').format('YYYY-MM-DD'),
+    });
+  };
+
+  const goToTodayMatrixDate = () => {
+    updateSearchParams({
+      date: dayjs().format('YYYY-MM-DD'),
+    });
+  };
+
+  const handleGoToBooking = useCallback(
+    (selection: { roomId: string; date: string; start: number; end: number }) => {
+      const qs = new URLSearchParams({
+        roomId: selection.roomId,
+        date: selection.date,
+        start: String(selection.start),
+        end: String(selection.end),
+      });
+      navigate(`/streamer-booking?${qs.toString()}`);
+    },
+    [navigate],
+  );
+
+  const handleExportCsv = useCallback(() => {
+    if (viewMode === 'matrix') {
+      const matrixRooms = daySchedule?.rooms ?? [];
+      const roomNameById = new Map(matrixRooms.map((r) => [r.id, r.name]));
+      const slots = daySchedule?.timeSlots ?? [];
+      const rows: Array<Array<string | number>> = [];
+      const seenBookingKeys = new Set<string>();
+      slots.forEach((slot) => {
+        for (const cell of slot.bookings ?? []) {
+          if (!cell?.bookingId) continue;
+          const dedupeKey = `${cell.roomId}:${cell.bookingId}`;
+          if (gridType === 'streamer' && seenBookingKeys.has(dedupeKey)) continue;
+          seenBookingKeys.add(dedupeKey);
+          const slotLabel =
+            gridType === 'streamer' && cell.startHour !== undefined && cell.endHour !== undefined
+              ? `${formatScheduleHour(cell.startHour)}-${formatScheduleHour(cell.endHour)}`
+              : slot.label;
+          rows.push([
+            matrixDate,
+            roomNameById.get(cell.roomId) ?? cell.roomId,
+            slotLabel,
+            cell.status === 'pending_approval' ? '待审批' : '已确认',
+            cell.streamerNickname ?? cell.associatedStreamer ?? '',
+            cell.operatorName ?? '',
+            cell.compositeScore ?? '',
+          ]);
+        }
+      });
+      if (rows.length === 0) {
+        toast.info('当前视图暂无可导出的排班记录');
+        return;
+      }
+      downloadCsv(
+        `schedule-matrix-${gridType}-${matrixDate}.csv`,
+        ['日期', '房间', '时段', '状态', '主播', '运营', '评分'],
+        rows,
+      );
+      return;
+    }
+
+    const rows: Array<Array<string | number>> = [];
+    for (const d of weekDays) {
+      const dateKey = d.format('YYYY-MM-DD');
+      const weekday = SCHEDULE_WEEKDAYS[d.day() === 0 ? 6 : d.day() - 1];
+      const sched = dailySchedule[dateKey];
+      if (!sched?.timeSlots?.length) continue;
+      const roomNameById = new Map((sched.rooms ?? []).map((r) => [r.id, r.name]));
+      const seen = new Set<string>();
+      sched.timeSlots.forEach((slot) => {
+        for (const cell of slot.bookings ?? []) {
+          if (!cell?.bookingId || (selectedRoomId && cell.roomId !== selectedRoomId)) continue;
+          const dedupeKey = `${cell.roomId}:${cell.bookingId}`;
+          if (gridType === 'streamer' && seen.has(dedupeKey)) continue;
+          seen.add(dedupeKey);
+          const slotLabel =
+            gridType === 'streamer' && cell.startHour !== undefined && cell.endHour !== undefined
+              ? `${formatScheduleHour(cell.startHour)}-${formatScheduleHour(cell.endHour)}`
+              : slot.label;
+          rows.push([
+            dateKey,
+            weekday,
+            roomNameById.get(cell.roomId) ?? selectedRoomName ?? cell.roomId,
+            slotLabel,
+            cell.status === 'pending_approval' ? '待审批' : '已确认',
+            cell.streamerNickname ?? cell.associatedStreamer ?? '',
+            cell.operatorName ?? '',
+            cell.compositeScore ?? '',
+            cell.actualRevenue ?? '',
+            cell.actualDuration ?? '',
+          ]);
+        }
+      });
+    }
+    if (rows.length === 0) {
+      toast.info('当前周暂无可导出的排班记录');
+      return;
+    }
+    downloadCsv(
+      `schedule-${gridType}-${weekStartKey}.csv`,
+      ['日期', '星期', '房间', '时段', '状态', '主播', '运营', '评分', '实播流水', '实播时长'],
+      rows,
+    );
+  }, [
+    viewMode,
+    daySchedule,
+    gridType,
+    matrixDate,
+    weekDays,
+    dailySchedule,
+    selectedRoomId,
+    selectedRoomName,
+    weekStartKey,
+  ]);
+
+  const handlePrint = useCallback(() => {
+    window.print();
+  }, []);
+
   const handleSelectRoom = (roomId: string) => {
     setSelectedRoomId(roomId);
     updateSearchParams({ room: roomId });
@@ -342,6 +488,7 @@ const ScheduleOverview: React.FC = () => {
         <ScheduleHeader
           weekStart={weekStart}
           weekDays={weekDays}
+          matrixDate={matrixDate}
           viewMode={viewMode}
           type={type}
           isAdmin={isAdmin}
@@ -356,8 +503,13 @@ const ScheduleOverview: React.FC = () => {
           onPrevWeek={prevWeek}
           onNextWeek={nextWeek}
           onGoToCurrentWeek={goToCurrentWeek}
+          onPrevMatrixDate={prevMatrixDate}
+          onNextMatrixDate={nextMatrixDate}
+          onGoToTodayMatrixDate={goToTodayMatrixDate}
           onSelectRoom={handleSelectRoom}
           onLocateBooking={handleLocateBooking}
+          onExportCsv={handleExportCsv}
+          onPrint={handlePrint}
         />
       </CardHeader>
 
@@ -366,15 +518,21 @@ const ScheduleOverview: React.FC = () => {
           isLoading={loading}
           isError={hasError}
           onRetry={retrySchedule}
-          isEmpty={viewMode !== 'cards' && timeSlotLabels.length === 0}
+          isEmpty={
+            viewMode === 'matrix'
+              ? (daySchedule?.rooms?.length ?? 0) === 0
+              : viewMode !== 'cards' && timeSlotLabels.length === 0
+          }
           loadingVariant="grid"
           loadingRows={6}
           loadingColumns={7}
           emptyClassName="h-64"
           emptyTitle={
-            selectedRoomId
-              ? (gridType === 'streamer' ? '当前直播间暂无排班数据' : '当前化妆间暂无排班数据')
-              : (gridType === 'streamer' ? '请选择直播间' : '请选择化妆间')
+            viewMode === 'matrix'
+              ? (gridType === 'streamer' ? '暂无可用直播间排班数据' : '暂无可用化妆间排班数据')
+              : selectedRoomId
+                ? (gridType === 'streamer' ? '当前直播间暂无排班数据' : '当前化妆间暂无排班数据')
+                : (gridType === 'streamer' ? '请选择直播间' : '请选择化妆间')
           }
         >
           {(degradedMetrics || degradedMaintenance) && (
@@ -396,7 +554,21 @@ const ScheduleOverview: React.FC = () => {
               </Button>
             </div>
           )}
-          {viewMode === 'cards' ? (
+          {viewMode === 'matrix' ? (
+            <DayRoomMatrix
+              date={matrixDate}
+              gridType={gridType}
+              schedule={daySchedule}
+              maintenanceBlocks={dayMaintenanceBlocks}
+              isAdmin={isAdmin}
+              canCreateLive={canCreateLiveBooking && gridType === 'streamer'}
+              bookableRoomIds={bookableRoomIds}
+              bookableRoomsLoading={liveRoomsQuery.isLoading}
+              onOpenEdit={editDialog.open}
+              onOpenFeedback={feedbackDialog.open}
+              onGoToBooking={handleGoToBooking}
+            />
+          ) : viewMode === 'cards' ? (
             <div className="p-4">
               <ScheduleCards agendas={streamerAgendas} type={gridType} />
             </div>

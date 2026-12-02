@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
-import { Loader2, X } from 'lucide-react';
+import { CalendarPlus, Loader2, X } from 'lucide-react';
+import { buildBookingIcs } from '@shared/export-utils';
+import { downloadIcs } from '@/lib/export-download';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -127,6 +129,32 @@ const MyBookingsTab = () => {
                       )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      {b.status === 'confirmed' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="rounded-md h-8 text-xs font-medium"
+                          onClick={() => {
+                            const dateStr = dayjs(b.bookingDate).format('YYYY-MM-DD');
+                            const ics = buildBookingIcs({
+                              uid: `${b.id}@booking4mcn`,
+                              title: `${b.roomName} · ${b.streamerNickname}`,
+                              date: dateStr,
+                              startHour: b.startHour,
+                              endHour: b.endHour,
+                              location: b.roomName,
+                              description: b.operatorName
+                                ? `主播：${b.streamerNickname}\n运营：${b.operatorName}`
+                                : `主播：${b.streamerNickname}`,
+                            });
+                            downloadIcs(`booking-${dateStr}-${b.roomName}.ics`, ics);
+                          }}
+                        >
+                          <CalendarPlus className="size-3.5 mr-1" />
+                          导出日历
+                        </Button>
+                      )}
                       {b.status === 'confirmed' && !isLiveBookingEnded(b.bookingDate, b.startHour, b.endHour) && (
                         <Button
                           variant="outline"

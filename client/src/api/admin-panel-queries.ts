@@ -357,11 +357,15 @@ export const dayScheduleKeys = {
  * 复用 `getSchedule` 接口但用独立 key：周视图是按周起点聚合的日查询集合，
  * 这里只需要单日，混用 key 会让缓存命中变得不可预测。
  */
-export function useDaySchedule(date: string, type: 'streamer' | 'makeup') {
+export function useDaySchedule(
+  date: string,
+  type: 'streamer' | 'makeup',
+  enabled = true,
+) {
   return useQuery({
     queryKey: dayScheduleKeys.day(date, type),
     queryFn: () => getSchedule(date, type),
-    enabled: Boolean(date),
+    enabled: enabled && Boolean(date),
     staleTime: 30 * 1000,
   });
 }

@@ -6,26 +6,38 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
   adminScheduleKeys,
+  roomMaintenanceKeys,
+  useMaintenanceBlocks,
   useScheduleRooms,
   useWeeklySchedule,
 } from '@/api/booking-queries';
+import { dayScheduleKeys, useDaySchedule } from '@/api/admin-panel-queries';
 
-export type ScheduleViewMode = 'board' | 'cards';
+export type ScheduleViewMode = 'board' | 'matrix' | 'cards';
 
-/** 排班总览数据层：URL 参数、周窗口、周排班/维保数据获取与刷新 */
+/** 排班总览数据层：URL 参数、周/单日矩阵切换、排班/维保数据获取与刷新 */
 export function useScheduleData() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
   const typeParam = searchParams.get('type');
   const weekParam = searchParams.get('week');
+  const dateParam = searchParams.get('date');
   const roomParam = searchParams.get('room');
   const viewParam = searchParams.get('view');
 
   const type: 'streamer' | 'makeup' | 'debug' =
     typeParam === 'debug' ? 'debug' : typeParam === 'makeup' ? 'makeup' : 'streamer';
   const viewMode: ScheduleViewMode =
-    viewParam === 'cards' ? 'cards' : 'board';
+    viewParam === 'matrix' ? 'matrix' : viewParam === 'cards' ? 'cards' : 'board';
+  const gridType: 'streamer' | 'makeup' = type === 'debug' ? 'streamer' : type;
+
+  const matrixDate: string = useMemo(() => {
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dayjs(dateParam).isValid()) {
+      return dateParam;
+    }
+    return dayjs().format('YYYY-MM-DD');
+  }, [dateParam]);
 
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(roomParam);
 
@@ -57,14 +69,18 @@ export function useScheduleData() {
   );
 
   const debouncedWeekDateKeys = useMemo(
-    () => Array.from({ length: 7 }, (_, i: number) =>
-      dayjs(debouncedWeekStartKey).add(i, 'day').format('YYYY-MM-DD'),
-    ),
+    () =>
+      Array.from({ length: 7 }, (_, i: number) =>
+        dayjs(debouncedWeekStartKey).add(i, 'day').format('YYYY-MM-DD'),
+      ),
     [debouncedWeekStartKey],
   );
 
-  // 房间下拉走轻量端点：不再用完整单日排班"探测"房间集合
-  const roomsQuery = useScheduleRooms(type === 'makeup' ? 'makeup' : 'streamer', type !== 'debug');
+  const isMatrixMode = viewMode === 'matrix' && type !== 'debug';
+  const isWeeklyMode = viewMode !== 'matrix' && type !== 'debug';
+
+  // 房间下拉走轻量端点：仅周看板/卡片模式需要选单房
+  const roomsQuery = useScheduleRooms(gridType, isWeeklyMode);
   const rooms = roomsQuery.data?.rooms ?? null;
 
   // 房间集合首次落地时做一次回退（URL 房间无效 → 切到第一个可用房间）
@@ -85,7 +101,7 @@ export function useScheduleData() {
     maintenanceByDate,
     maintenanceStatusByDate,
     degradedMetrics,
-    degradedMaintenance,
+    degradedMaintenance: weeklyDegradedMaintenance,
     isLoading: weeklyLoading,
     error: weeklyError,
   } = useWeeklySchedule(
@@ -93,24 +109,48 @@ export function useScheduleData() {
     debouncedWeekDateKeys,
     type,
     selectedRoomId,
+    isWeeklyMode,
   );
 
-  const loading = roomsQuery.isLoading || weeklyLoading;
+  const dayScheduleQuery = useDaySchedule(matrixDate, gridType, isMatrixMode);
+  const dayMaintenanceQuery = useMaintenanceBlocks(matrixDate, isMatrixMode);
 
-  // 整面板错误只覆盖房间集合失败或全部排班日期失败；单日失败由该日自己的不可用态承接。
-  const hasError = roomsQuery.isError || Boolean(weeklyError);
+  const loading = isMatrixMode
+    ? dayScheduleQuery.isLoading
+    : roomsQuery.isLoading || weeklyLoading;
+
+  // 整面板错误只覆盖关键排班/房间拉取失败；单日维保失败作降级提示
+  const hasError = isMatrixMode
+    ? dayScheduleQuery.isError
+    : roomsQuery.isError || Boolean(weeklyError);
+
+  const degradedMaintenance = isMatrixMode
+    ? dayMaintenanceQuery.isError
+    : weeklyDegradedMaintenance;
 
   const refreshWeekly = useCallback(async () => {
-    await queryClient.invalidateQueries({
-      queryKey: adminScheduleKeys.weekly(debouncedWeekStartKey, type, selectedRoomId),
-    });
-  }, [queryClient, debouncedWeekStartKey, type, selectedRoomId]);
+    await Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: adminScheduleKeys.weekly(debouncedWeekStartKey, type, selectedRoomId),
+      }),
+      queryClient.invalidateQueries({ queryKey: dayScheduleKeys.all }),
+      queryClient.invalidateQueries({ queryKey: roomMaintenanceKeys.blocks(matrixDate) }),
+    ]);
+  }, [queryClient, debouncedWeekStartKey, type, selectedRoomId, matrixDate]);
 
   const { refetch: refetchRooms } = roomsQuery;
+  const { refetch: refetchDaySchedule } = dayScheduleQuery;
+  const { refetch: refetchDayMaintenance } = dayMaintenanceQuery;
+
   const retrySchedule = useCallback(() => {
+    if (isMatrixMode) {
+      void refetchDaySchedule();
+      void refetchDayMaintenance();
+      return;
+    }
     void refetchRooms();
     void refreshWeekly();
-  }, [refetchRooms, refreshWeekly]);
+  }, [isMatrixMode, refetchDaySchedule, refetchDayMaintenance, refetchRooms, refreshWeekly]);
 
   const updateSearchParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -137,6 +177,7 @@ export function useScheduleData() {
   return {
     type,
     viewMode,
+    matrixDate,
     selectedRoomId,
     setSelectedRoomId,
     weekStart,
@@ -147,7 +188,9 @@ export function useScheduleData() {
     dailyStatusByDate,
     maintenanceByDate,
     maintenanceStatusByDate,
-    degradedMetrics,
+    daySchedule: dayScheduleQuery.data,
+    dayMaintenanceBlocks: dayMaintenanceQuery.data ?? [],
+    degradedMetrics: isMatrixMode ? false : degradedMetrics,
     degradedMaintenance,
     loading,
     hasError,

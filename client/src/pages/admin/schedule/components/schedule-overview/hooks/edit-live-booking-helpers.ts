@@ -51,17 +51,22 @@ export function deriveEditBookingInitialState(
   weekDays: Dayjs[],
   dailySchedule: Record<string, ScheduleResponse>,
   selectedRoomId: string | null,
+  fallbackDate?: string,
 ): EditLiveBookingFormState {
   const date =
     weekDays
       .find((d) =>
         dailySchedule[d.format('YYYY-MM-DD')]?.timeSlots?.find((s) =>
           s?.bookings?.find(
-            (b) => b?.bookingId === cell.bookingId && b.roomId === selectedRoomId,
+            (b) =>
+              b?.bookingId === cell.bookingId &&
+              (!selectedRoomId || b.roomId === selectedRoomId || b.roomId === cell.roomId),
           ),
         ),
       )
-      ?.format('YYYY-MM-DD') ?? '';
+      ?.format('YYYY-MM-DD') ??
+    fallbackDate ??
+    '';
   const attendanceStatus =
     cell.streamerStatus === 'breach'
       ? 'breach'

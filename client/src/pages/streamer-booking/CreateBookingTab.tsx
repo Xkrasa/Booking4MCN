@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
 import {
@@ -190,10 +190,18 @@ const CreateBookingTab = () => {
   const [streamerSearchError, setStreamerSearchError] = useState(false);
 
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const presetState = location.state as {
     presetDate?: string;
     presetNickname?: string;
   } | undefined;
+  const pendingPrefillRef = useRef<{
+    roomId: string;
+    date: string;
+    start: number;
+    end: number;
+    hours: number[];
+  } | null>(null);
 
   // ===== 向导状态 =====
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -351,8 +359,91 @@ const CreateBookingTab = () => {
     handleCellClick,
     applyPresetHours,
     clearSelectedHours,
+    replaceSelectedHours,
     cellState,
   } = useBookingGrid({ roomId, previewDate, allowPastHours: isAdminUser });
+
+  // 承接全房日矩阵直约跳转参数（?roomId=&date=&start=&end=）
+  useEffect(() => {
+    const qRoomId = searchParams.get('roomId');
+    const qDate = searchParams.get('date');
+    const qStart = searchParams.get('start');
+    const qEnd = searchParams.get('end');
+    if (!qRoomId && !qDate && !qStart && !qEnd) return;
+    if (rooms.length === 0) return;
+
+    const clearPrefillParams = () => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete('roomId');
+          next.delete('date');
+          next.delete('start');
+          next.delete('end');
+          return next;
+        },
+        { replace: true },
+      );
+    };
+
+    const startNum = Number(qStart);
+    const endNum = Number(qEnd);
+    const dateValid =
+      Boolean(qDate) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(qDate!) &&
+      dayjs(qDate!).isValid();
+    const hoursValid =
+      Number.isInteger(startNum) &&
+      Number.isInteger(endNum) &&
+      startNum >= 0 &&
+      endNum <= 24 &&
+      startNum < endNum;
+
+    if (!qRoomId || !dateValid || !hoursValid || !rooms.some((r) => r.id === qRoomId)) {
+      pendingPrefillRef.current = null;
+      clearPrefillParams();
+      toast.warning('直约链接参数无效或无该房间预约权限');
+      return;
+    }
+
+    const hours = Array.from({ length: endNum - startNum }, (_, i) => startNum + i);
+    pendingPrefillRef.current = {
+      roomId: qRoomId,
+      date: qDate!,
+      start: startNum,
+      end: endNum,
+      hours,
+    };
+    setRoomId(qRoomId);
+    setDates([dayjs(qDate!).toDate()]);
+    setStep(1);
+  }, [searchParams, rooms, setSearchParams]);
+
+  useEffect(() => {
+    const pending = pendingPrefillRef.current;
+    if (!pending) return;
+    if (gridStatus !== 'ready' || roomId !== pending.roomId || !previewDate) return;
+    if (dayjs(previewDate).format('YYYY-MM-DD') !== pending.date) return;
+
+    replaceSelectedHours(pending.hours);
+    const roomName = rooms.find((r) => r.id === pending.roomId)?.name ?? '直播间';
+    toast.info(
+      `已预填 ${roomName} · ${pending.date} ${String(pending.start).padStart(2, '0')}:00–${String(pending.end).padStart(2, '0')}:00`,
+      { id: 'matrix-prefill-banner' },
+    );
+    pendingPrefillRef.current = null;
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('roomId');
+        next.delete('date');
+        next.delete('start');
+        next.delete('end');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [gridStatus, roomId, previewDate, replaceSelectedHours, rooms, setSearchParams]);
 
   // ===== 妆造联动适用性（前后端同规则） =====
   const pairEligibility = useMemo(

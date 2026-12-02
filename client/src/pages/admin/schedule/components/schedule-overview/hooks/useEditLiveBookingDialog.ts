@@ -38,9 +38,17 @@ export function useEditLiveBookingDialog({
   const setters = useMemo(() => makeEditFormSetters(setForm), []);
 
   const open = useCallback(
-    (cell: ScheduleCell) => {
+    (cell: ScheduleCell, fallbackDate?: string) => {
       setTarget(cell);
-      setForm(deriveEditBookingInitialState(cell, weekDays, dailySchedule, selectedRoomId));
+      setForm(
+        deriveEditBookingInitialState(
+          cell,
+          weekDays,
+          dailySchedule,
+          selectedRoomId,
+          fallbackDate,
+        ),
+      );
     },
     [weekDays, dailySchedule, selectedRoomId],
   );

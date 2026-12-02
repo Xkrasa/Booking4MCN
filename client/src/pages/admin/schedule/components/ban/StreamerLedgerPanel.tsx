@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { Download } from 'lucide-react';
 import { toast } from 'sonner';
+import { downloadCsv } from '@/lib/export-download';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -433,21 +435,71 @@ const StreamerLedgerPanel: React.FC = () => {
             </div>
           </div>
 
-          <BookingFilterBar<LedgerDomainTab>
-            ariaLabel="台账业务域"
-            value={domainTab}
-            onChange={setDomainTab}
-            options={[
-              {
-                value: 'live',
-                label: `直播履约（${liveData?.records.length ?? 0}）`,
-              },
-              {
-                value: 'makeup',
-                label: `妆造履约（${makeupData?.records.length ?? 0}）`,
-              },
-            ]}
-          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <BookingFilterBar<LedgerDomainTab>
+              ariaLabel="台账业务域"
+              value={domainTab}
+              onChange={setDomainTab}
+              options={[
+                {
+                  value: 'live',
+                  label: `直播履约（${liveData?.records.length ?? 0}）`,
+                },
+                {
+                  value: 'makeup',
+                  label: `妆造履约（${makeupData?.records.length ?? 0}）`,
+                },
+              ]}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs px-2.5 gap-1.5"
+              disabled={
+                domainTab === 'live'
+                  ? (liveData?.records.length ?? 0) === 0
+                  : (makeupData?.records.length ?? 0) === 0
+              }
+              onClick={() => {
+                if (domainTab === 'live') {
+                  const records = liveData?.records ?? [];
+                  downloadCsv(
+                    `streamer-live-ledger-${displayNickname}.csv`,
+                    ['主播', '日期', '时段', '判定', '原因', '是否豁免', '豁免原因'],
+                    records.map((r) => [
+                      displayNickname,
+                      r.bookingDate,
+                      formatSlot(r),
+                      VERDICT_LABELS[r.verdict] ?? r.verdict,
+                      r.reason ?? '',
+                      r.waived ? '是' : '否',
+                      r.waiveReason ?? '',
+                    ]),
+                  );
+                } else {
+                  const records = makeupData?.records ?? [];
+                  downloadCsv(
+                    `streamer-makeup-ledger-${displayNickname}.csv`,
+                    ['主播', '日期', '档位', '妆造师', '判定', '人工原因', '是否豁免', '豁免原因'],
+                    records.map((r) => [
+                      displayNickname,
+                      r.bookingDate,
+                      r.slotName,
+                      r.artistName,
+                      VERDICT_LABELS[r.verdict] ?? r.verdict,
+                      r.reason ?? '',
+                      r.waived ? '是' : '否',
+                      r.waiveReason ?? '',
+                    ]),
+                  );
+                }
+              }}
+            >
+              <Download className="size-3.5" />
+              导出 CSV
+            </Button>
+          </div>
 
           {domainTab === 'live' ? (
             <div className="space-y-4">

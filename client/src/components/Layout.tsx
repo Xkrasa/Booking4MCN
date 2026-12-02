@@ -119,7 +119,7 @@ const Layout = () => {
   if (isAuthorizing || userInfo.isLoading) {
     return (
       <div className="min-h-screen min-h-dvh bg-background">
-        <header className="sticky top-0 z-50 border-b border-border bg-card">
+        <header className="sticky top-0 z-50 border-b border-border bg-card print:hidden">
           <div className="max-w-[1400px] mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-4">
             <div className="flex items-center gap-2.5 shrink-0">
               <div className="size-6 rounded-md bg-muted animate-pulse" />
@@ -188,7 +188,7 @@ const Layout = () => {
 
   return (
     <div className="min-h-screen min-h-dvh bg-background">
-      <header className="sticky top-0 z-50 border-b border-border bg-card">
+      <header className="sticky top-0 z-50 border-b border-border bg-card print:hidden">
         <div className="max-w-[1400px] mx-auto px-4 md:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 shrink-0">
             <span

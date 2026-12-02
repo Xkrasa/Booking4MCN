@@ -61,3 +61,23 @@
     color-mix(in oklch, var(--color-tone-attention-200) 60%, transparent) 5px 10px
   );
 }
+
+@media print {
+  @page {
+    size: landscape;
+    margin: 10mm;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}

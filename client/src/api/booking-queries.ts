@@ -113,13 +113,14 @@ export const adminScheduleKeys = {
   ) => [...adminScheduleKeys.all, 'weekly', { weekStart, type, roomId }] as const,
 };
 
-export function useLiveRooms() {
+export function useLiveRooms(enabled = true) {
   return useQuery({
     queryKey: liveBookingKeys.rooms(),
     queryFn: async () => {
       const response = await getLiveRooms();
       return response.items;
     },
+    enabled,
     staleTime: 5 * 60 * 1000,
   });
 }
@@ -273,6 +274,7 @@ export function useWeeklySchedule(
   weekDates: string[],
   type: 'streamer' | 'makeup' | 'debug',
   roomId: string | null,
+  enabled = true,
 ) {
   const query = useQuery({
     queryKey: adminScheduleKeys.weekly(weekStart, type, roomId),
@@ -283,7 +285,7 @@ export function useWeeklySchedule(
         type === 'debug' ? 'streamer' : type,
         roomId ? [roomId] : undefined,
       ),
-    enabled: Boolean(roomId) && type !== 'debug',
+    enabled: enabled && Boolean(roomId) && type !== 'debug',
     staleTime: 30 * 1000,
     refetchInterval: 30 * 1000,
     refetchIntervalInBackground: false,
@@ -321,11 +323,11 @@ export function useWeeklySchedule(
  * 单日维保块（时段管控面板按日查看）。
  * 周视图的维保已并入周范围排班响应；此 hook 服务单日管控视图。
  */
-export function useMaintenanceBlocks(date: string) {
+export function useMaintenanceBlocks(date: string, enabled = true) {
   return useQuery({
     queryKey: roomMaintenanceKeys.blocks(date),
     queryFn: async () => (await getMaintenanceBlocks(date)).items,
-    enabled: Boolean(date),
+    enabled: enabled && Boolean(date),
     staleTime: 30 * 1000,
   });
 }
