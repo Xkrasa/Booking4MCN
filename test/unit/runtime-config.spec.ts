@@ -32,6 +32,25 @@ describe('生产运行配置', () => {
   it('生产缺少或弱初始管理员密码时拒绝启动', () => {
     expect(() => assertInitialPasswordPolicy({ ...base, INIT_ADMIN_PASSWORD: '' })).toThrow();
     expect(() => assertInitialPasswordPolicy({ ...base, INIT_ADMIN_PASSWORD: 'admin123' })).toThrow();
+    expect(() =>
+      assertInitialPasswordPolicy({ ...base, INIT_ADMIN_PASSWORD: 'local-demo-password' }),
+    ).toThrow();
     expect(assertInitialPasswordPolicy(base)).toHaveLength(12);
+  });
+
+  it('非生产环境缺省时使用至少 12 字符的本地示例密码，显式过短仍拒绝', () => {
+    expect(
+      assertInitialPasswordPolicy({
+        NODE_ENV: 'development',
+        DATABASE_URL: base.DATABASE_URL,
+      }),
+    ).toBe('local-demo-password');
+    expect(() =>
+      assertInitialPasswordPolicy({
+        NODE_ENV: 'development',
+        DATABASE_URL: base.DATABASE_URL,
+        INIT_ADMIN_PASSWORD: 'short',
+      }),
+    ).toThrow();
   });
 });

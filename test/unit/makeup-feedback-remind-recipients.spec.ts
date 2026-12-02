@@ -9,7 +9,7 @@ import { fake } from '../helpers/test-doubles';
  * 每档都报 230013 `Bot has NO availability to this user`。现在两个工位都归妆造负责人。
  */
 
-const WANG_YUAN_OPEN_ID = 'ou_00000000000000000000000000000020';
+const ARTIST_LEAD_OPEN_ID = 'ou_00000000000000000000000000000020';
 const RETIRED_OPEN_ID = 'ou_00000000000000000000000000000021';
 const OPERATOR_OPEN_ID = 'ou_00000000000000000000000000000011';
 
@@ -50,7 +50,7 @@ describe('makeup-feedback-remind 收件人映射', () => {
     await remind(3, '第3档 16:20-17:50');
 
     const [openIds] = sendTextMessagesToUsers.mock.calls[0];
-    expect(openIds).toContain(WANG_YUAN_OPEN_ID);
+    expect(openIds).toContain(ARTIST_LEAD_OPEN_ID);
     expect(openIds).toContain(OPERATOR_OPEN_ID);
     expect(openIds).not.toContain(RETIRED_OPEN_ID);
   });
@@ -63,7 +63,7 @@ describe('makeup-feedback-remind 收件人映射', () => {
     await remind(4, '第4档 18:30-20:00');
 
     const [openIds] = sendTextMessagesToUsers.mock.calls[0];
-    expect(openIds).toContain(WANG_YUAN_OPEN_ID);
+    expect(openIds).toContain(ARTIST_LEAD_OPEN_ID);
   });
 
   it('运营名单走 operator-notify 唯一来源：此前缺失的韩雪可解析', async () => {
@@ -75,7 +75,7 @@ describe('makeup-feedback-remind 收件人映射', () => {
 
     const [openIds] = sendTextMessagesToUsers.mock.calls[0];
     expect(openIds).toContain('ou_00000000000000000000000000000015');
-    expect(openIds).toContain(WANG_YUAN_OPEN_ID);
+    expect(openIds).toContain(ARTIST_LEAD_OPEN_ID);
   });
 
   it('230013 失败写入受控摘要，不泄露姓名、open_id 或原始报文', async () => {
@@ -83,7 +83,7 @@ describe('makeup-feedback-remind 收件人映射', () => {
       bookings: [{ id: 'b3', operatorName: '韩雪', artistName: '妆造师A' }],
       failures: [
         {
-          openId: WANG_YUAN_OPEN_ID,
+          openId: ARTIST_LEAD_OPEN_ID,
           error:
             'Request failed with status code 400 [400] {"code":230013,"msg":"Bot has NO availability to this user."}',
         },
@@ -98,6 +98,6 @@ describe('makeup-feedback-remind 收件人映射', () => {
     expect(sqlText).not.toContain('Bot has NO availability');
     expect(sqlText).not.toContain('韩雪');
     expect(sqlText).not.toContain('妆造师A');
-    expect(sqlText).not.toContain(WANG_YUAN_OPEN_ID);
+    expect(sqlText).not.toContain(ARTIST_LEAD_OPEN_ID);
   });
 });

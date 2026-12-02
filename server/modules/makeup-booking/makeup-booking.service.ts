@@ -80,7 +80,7 @@ interface StreamerScoreRow {
  *
  * ⚠️ 一律按**角色**判定（`staff_role`，经名册快照），不要按登录姓名比名单。
  * 本文件里同名判断此前有**三处各自内联**的环境变量副本
- * （`process.env.MAKEUP_ARTIST_NAMES ?? '许诺'`），它们是历史遗留：
+ * （`process.env.MAKEUP_ARTIST_NAMES ?? '示例妆造师'`），它们是历史遗留：
  * 姓名可变可重名，且三份副本随时可能漂移。现在统一收敛到这一个函数。
  */
 function isMakeupArtistUser(userId: string): boolean {

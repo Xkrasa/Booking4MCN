@@ -2,7 +2,12 @@ const PUBLIC_SECRETS = new Set([
   'change-me-in-production',
   'mcn-booking-dev-jwt-secret-change-in-production',
 ]);
-const PUBLIC_PASSWORDS = new Set(['admin123', 'password', 'changeme']);
+const PUBLIC_PASSWORDS = new Set([
+  'admin123',
+  'password',
+  'changeme',
+  'local-demo-password',
+]);
 
 export interface RuntimeConfig {
   databaseUrl: string;
@@ -62,7 +67,9 @@ export function parseRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
 }
 
 export function assertInitialPasswordPolicy(env: NodeJS.ProcessEnv = process.env): string {
-  const password = env.INIT_ADMIN_PASSWORD || (env.NODE_ENV === 'production' ? '' : 'admin123');
+  const password =
+    env.INIT_ADMIN_PASSWORD ||
+    (env.NODE_ENV === 'production' ? '' : 'local-demo-password');
   if (password.length < 12 || (env.NODE_ENV === 'production' && PUBLIC_PASSWORDS.has(password))) {
     throw new Error('INIT_ADMIN_PASSWORD 必须至少 12 字符，且不能使用公开默认密码');
   }

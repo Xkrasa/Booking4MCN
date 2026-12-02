@@ -29,7 +29,6 @@ const SAFE_LOGIN_HOST_SUFFIXES = [
   '.feishuapp.net',
   '.larksuite.com',
   '.larkoffice.com',
-  '.bytedance.com',
 ];
 
 /**

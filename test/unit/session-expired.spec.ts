@@ -65,6 +65,7 @@ describe('isSafeLoginRedirectUrl — 校验 x-login-url 跳转目标', () => {
     expect(isSafeLoginRedirectUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeLoginRedirectUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
     expect(isSafeLoginRedirectUrl('https://evil.com/login')).toBe(false);
+    expect(isSafeLoginRedirectUrl('https://sso.bytedance.com/login')).toBe(false);
     expect(isSafeLoginRedirectUrl('https://feishu.cn.evil.com/login')).toBe(false);
     expect(isSafeLoginRedirectUrl('http://login.feishu.cn/login')).toBe(false);
     expect(isSafeLoginRedirectUrl('https://user:pass@login.feishu.cn/login')).toBe(false);
