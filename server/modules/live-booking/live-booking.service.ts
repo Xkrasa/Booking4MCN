@@ -29,6 +29,10 @@ import {
   type CreateBatchLiveBookingBody,
   type CreateBatchLiveBookingResponse,
 } from '@shared/live-booking';
+import {
+  evaluateRoomsAvailability,
+  type RoomAvailabilityResponse,
+} from '@shared/room-availability';
 import { liveBookingStreamerIdentity } from '@server/common/live-identity';
 import { durationHours, getSurroundingDates } from '@shared/time-interval';
 import type {
@@ -199,6 +203,67 @@ export class LiveBookingService {
       compositeScore: r.compositeScore !== null ? Number(r.compositeScore) : null,
     }));
     return { items };
+  }
+
+  /**
+   * GET /api/live-bookings/room-availability — 按日期 × 小时集合反查当前用户有权限预约的直播间空闲态。
+   * 复用 `getLiveRooms(operatorName, isAdmin)` 守住 ADR-0023，且用单次批量查询避免 N+1。
+   */
+  async getRoomAvailability(
+    date: string,
+    hours: number[],
+    operatorName: string,
+    isAdmin = false,
+  ): Promise<RoomAvailabilityResponse> {
+    if (!isValidDateStr(date)) {
+      throw new BadRequestException('日期格式应为合法的 YYYY-MM-DD');
+    }
+    const normalizedHours = Array.from(new Set(hours)).sort((a, b) => a - b);
+    if (
+      normalizedHours.length === 0 ||
+      normalizedHours.some((h) => !Number.isInteger(h) || h < 0 || h > 23)
+    ) {
+      throw new BadRequestException('hours 须包含 0–23 之间的整点小时');
+    }
+
+    const { items: rooms } = await this.getLiveRooms(operatorName, isAdmin);
+    if (rooms.length === 0) {
+      return { date, hours: normalizedHours, items: [] };
+    }
+
+    const roomIds = rooms.map((r) => r.id);
+    const [prevDate] = getSurroundingDates(date);
+
+    const [bookingRows, maintenanceRes] = await Promise.all([
+      this.db
+        .select({
+          roomId: liveBooking.roomId,
+          bookingDate: liveBooking.bookingDate,
+          startHour: liveBooking.startHour,
+          endHour: liveBooking.endHour,
+        })
+        .from(liveBooking)
+        .where(
+          and(
+            inArray(liveBooking.bookingDate, [prevDate, date]),
+            inArray(liveBooking.roomId, roomIds),
+            inArray(liveBooking.status, [...ACTIVE_LIVE_BOOKING_STATUSES]),
+          ),
+        ),
+      this.maintenance.getBlocksForDate(date),
+    ]);
+
+    return {
+      date,
+      hours: normalizedHours,
+      items: evaluateRoomsAvailability({
+        date,
+        hours: normalizedHours,
+        rooms,
+        bookings: bookingRows,
+        maintenanceBlocks: maintenanceRes.items,
+      }),
+    };
   }
 
   /** POST /api/live-bookings — 提交预约（冲突检测 + 评分择优） */

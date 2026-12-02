@@ -9,6 +9,7 @@ import type {
   MyLiveBookingItem,
   CancelLiveBookingResponse,
 } from '@shared/live-booking';
+import type { RoomAvailabilityResponse } from '@shared/room-availability';
 import type {
   CreateCombinedBookingBody,
   CreateCombinedBookingResponse,
@@ -27,6 +28,17 @@ export async function getLiveBookings(
 ): Promise<{ items: BookingSlotItem[] }> {
   const res = await axiosForBackend.get('/api/live-bookings', {
     params: { date, roomId },
+  });
+  return res.data;
+}
+
+/** 按日期与时段列表反查可用直播间状态 */
+export async function getRoomAvailability(
+  date: string,
+  hours: number[],
+): Promise<RoomAvailabilityResponse> {
+  const res = await axiosForBackend.get('/api/live-bookings/room-availability', {
+    params: { date, hours: hours.join(',') },
   });
   return res.data;
 }

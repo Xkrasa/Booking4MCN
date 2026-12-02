@@ -10,6 +10,7 @@ import {
   createCombinedBooking,
   getLiveRooms,
   getMyLiveBookings,
+  getRoomAvailability,
 } from '@/api/live-booking';
 import {
   cancelMakeupBooking,
@@ -85,6 +86,8 @@ export type ScheduleQueryState = 'loading' | 'ready' | 'unknown';
 export const liveBookingKeys = {
   all: ['live-booking'] as const,
   rooms: () => [...liveBookingKeys.all, 'rooms'] as const,
+  availability: (date: string, hoursKey: string) =>
+    [...liveBookingKeys.all, 'availability', { date, hoursKey }] as const,
   mine: (status: string) => [...liveBookingKeys.all, 'mine', { status }] as const,
 };
 
@@ -122,6 +125,21 @@ export function useLiveRooms(enabled = true) {
     },
     enabled,
     staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useRoomAvailability(
+  date: string,
+  hours: readonly number[],
+  enabled = true,
+) {
+  const sortedHours = [...new Set(hours)].sort((a, b) => a - b);
+  const hoursKey = sortedHours.join(',');
+  return useQuery({
+    queryKey: liveBookingKeys.availability(date, hoursKey),
+    queryFn: () => getRoomAvailability(date, sortedHours),
+    enabled: enabled && Boolean(date) && sortedHours.length > 0,
+    staleTime: 15 * 1000,
   });
 }
 

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import dayjs from 'dayjs';
 import { toast } from 'sonner';
 import { notifyActionSuccess } from '@/lib/toast-feedback';
@@ -36,10 +37,13 @@ type LiveSubmitPayload = CreateCombinedBookingBody | CreateBatchLiveBookingBody;
 /** 提交预约：联动走原子接口，其余走批量接口，统一 toast 反馈 */
 export function useBookingSubmit(params: UseBookingSubmitParams) {
   const createBookingMutation = useCreateLiveBooking();
+  const forceLiveOnlyRef = useRef(false);
 
-  return useBookingSubmission({
+  const submission = useBookingSubmission({
     domain: 'live',
     prepareSubmit: (): LiveSubmitPayload | null => {
+      const forceLiveOnly = forceLiveOnlyRef.current;
+      forceLiveOnlyRef.current = false;
       const {
         roomId,
         dates,
@@ -61,7 +65,7 @@ export function useBookingSubmit(params: UseBookingSubmitParams) {
       if (intervals.length === 0 || !roomId || dates.length === 0) return null;
 
       // 单日期单时段 + 开启联动 -> 原子联动预约（直播与妆造同一事务）
-      if (useCombinedSubmit) {
+      if (useCombinedSubmit && !forceLiveOnly) {
         if (!canSubmitCombined) {
           toast.error('妆造预约已关闭或系统设置未加载，请仅提交直播预约');
           return null;
@@ -178,4 +182,20 @@ export function useBookingSubmit(params: UseBookingSubmitParams) {
     },
     preview: (body) => createLiveBooking(body),
   });
+
+  const handleSubmit = () => {
+    forceLiveOnlyRef.current = false;
+    submission.handleSubmit();
+  };
+
+  const handleQuickSubmitLiveOnly = () => {
+    forceLiveOnlyRef.current = true;
+    submission.handleSubmit();
+  };
+
+  return {
+    ...submission,
+    handleSubmit,
+    handleQuickSubmitLiveOnly,
+  };
 }

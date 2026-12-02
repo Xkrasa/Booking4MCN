@@ -184,6 +184,32 @@ export function useBookingGrid({
     setSelectedHours(new Set());
   };
 
+  /** 拖选批量设置连续时段勾选态（保留高分置换已约格可选语义） */
+  const setHoursSelection = useCallback(
+    (hours: number[], selected: boolean) => {
+      if (gridStatus !== 'ready') return;
+      setSelectedHours((prev) => {
+        const next = new Set(prev);
+        for (const h of hours) {
+          if (
+            !Number.isInteger(h) ||
+            h < 0 ||
+            h >= 24 ||
+            closedHours.has(h) ||
+            Boolean(maintenanceAt(h)) ||
+            (!allowPastHours && isLiveSlotStarted(previewDateStr, h))
+          ) {
+            continue;
+          }
+          if (selected) next.add(h);
+          else next.delete(h);
+        }
+        return next;
+      });
+    },
+    [gridStatus, closedHours, maintenanceAt, allowPastHours, previewDateStr],
+  );
+
   /** 批量替换已选小时（如从全房日矩阵直约跳转预填），自动过滤不可约或已开始时段 */
   const replaceSelectedHours = useCallback(
     (hours: number[]) => {
@@ -233,6 +259,7 @@ export function useBookingGrid({
     handleCellClick,
     applyPresetHours,
     clearSelectedHours,
+    setHoursSelection,
     replaceSelectedHours,
     cellState,
   };

@@ -65,6 +65,32 @@ export class LiveBookingController {
     return this.liveBookingService.getLiveBookings(date, roomId);
   }
 
+  /** 按日期与时段反查当前账号可约直播间的空闲状态（OPT-05） */
+  @Get('live-bookings/room-availability')
+  @NeedLogin()
+  async getRoomAvailability(
+    @Req() req: Request,
+    @Query('date') date: string,
+    @Query('hours') hoursRaw = '',
+  ) {
+    const rawParts = hoursRaw
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (rawParts.length === 0 || rawParts.length > 24) {
+      throw new BadRequestException('hours 参数须为 1 到 24 个逗号分隔的小时整数');
+    }
+    const hours = rawParts.map((part) => {
+      if (!/^\d{1,2}$/.test(part)) {
+        throw new BadRequestException('hours 参数须为 0–23 的整点整数');
+      }
+      return Number(part);
+    });
+    const userName = req.userContext?.userName ?? '';
+    const isAdmin = isAdminUserId(req.userContext?.userId);
+    return this.liveBookingService.getRoomAvailability(date, hours, userName, isAdmin);
+  }
+
   /** 提交预约（冲突检测 + 评分择优） */
   @NeedLogin()
   @Post('live-bookings')
