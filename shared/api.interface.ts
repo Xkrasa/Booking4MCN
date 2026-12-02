@@ -41,6 +41,7 @@ export interface LiveRoom {
   id: string;
   name: string;
   floor: string | null;
+  tags?: string[];
   sortOrder: number;
   createdAt: string;
   createdBy: string | null;
@@ -52,6 +53,7 @@ export interface LiveRoom {
 export interface MakeupRoom {
   id: string;
   name: string;
+  tags?: string[];
   sortOrder: number;
   createdAt: string;
   createdBy: string | null;

@@ -9,7 +9,12 @@ import {
   MaxLength,
 } from 'class-validator';
 
-import { RESOURCE_NAME_MAX_LENGTH, ROOM_GROUP_NAME_MAX_LENGTH } from '@shared/resource';
+import {
+  RESOURCE_NAME_MAX_LENGTH,
+  ROOM_GROUP_NAME_MAX_LENGTH,
+  ROOM_TAG_MAX_LENGTH,
+  ROOM_TAGS_MAX_COUNT,
+} from '@shared/resource';
 
 const KINDS = ['live', 'makeup'];
 
@@ -31,6 +36,13 @@ export class UpsertResourceDto {
   @IsString()
   @MaxLength(20)
   floor?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(ROOM_TAGS_MAX_COUNT)
+  @IsString({ each: true })
+  @MaxLength(ROOM_TAG_MAX_LENGTH, { each: true })
+  tags?: string[];
 }
 
 export class SetResourceActiveDto {

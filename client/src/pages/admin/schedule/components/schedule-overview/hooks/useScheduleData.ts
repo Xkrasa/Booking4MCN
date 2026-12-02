@@ -79,16 +79,13 @@ export function useScheduleData() {
   const isMatrixMode = viewMode === 'matrix' && type !== 'debug';
   const isWeeklyMode = viewMode !== 'matrix' && type !== 'debug';
 
-  // 房间下拉走轻量端点：仅周看板/卡片模式需要选单房
-  const roomsQuery = useScheduleRooms(gridType, isWeeklyMode);
+  // 房间下拉走轻量端点：仅周看板/卡片模式需要选单房（传周起始日以兼容历史周停用房）
+  const roomsQuery = useScheduleRooms(gridType, isWeeklyMode, debouncedWeekStartKey);
   const rooms = roomsQuery.data?.rooms ?? null;
 
-  // 房间集合首次落地时做一次回退（URL 房间无效 → 切到第一个可用房间）
-  const roomFallbackApplied = useRef(false);
+  // 房间集合就绪或切换周/域后若当前选中房间不在集合中，回退到首个可用房间
   useEffect(() => {
     if (!rooms) return;
-    if (roomFallbackApplied.current) return;
-    roomFallbackApplied.current = true;
     setSelectedRoomId((prev) => {
       if (prev && rooms.some((room) => room?.id === prev)) return prev;
       return rooms.length > 0 ? rooms[0].id : null;
@@ -164,13 +161,12 @@ export function useScheduleData() {
     [searchParams, setSearchParams],
   );
 
-  // 切换资源域（直播 ↔ 妆造）时：允许新域再做一次房间回退，并清掉地址栏里的房间参数。
+  // 切换资源域（直播 ↔ 妆造）时：清掉地址栏里的房间参数。
   // 旧域的房间 ID 在新域不存在，留着只会换来一张空网格。
   const previousTypeRef = useRef(type);
   useEffect(() => {
     if (previousTypeRef.current === type) return;
     previousTypeRef.current = type;
-    roomFallbackApplied.current = false;
     updateSearchParams({ room: null });
   }, [type, updateSearchParams]);
 

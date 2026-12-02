@@ -69,9 +69,18 @@ export class AdminScheduleController {
   @RequirePermission('schedule.read')
   @NeedLogin()
   @Get('schedule/rooms')
-  async listRooms(@Query('type') type?: string) {
+  async listRooms(
+    @Query('type') type?: string,
+    @Query('weekStart') weekStart?: string,
+  ) {
+    if (weekStart !== undefined && weekStart !== '' && !isValidDateStr(weekStart)) {
+      throw new BadRequestException('weekStart 格式应为 YYYY-MM-DD');
+    }
     const queryType: 'streamer' | 'makeup' = type === 'makeup' ? 'makeup' : 'streamer';
-    return this.adminScheduleService.listRooms(queryType);
+    return this.adminScheduleService.listRooms(
+      queryType,
+      weekStart?.trim() ? weekStart.trim() : undefined,
+    );
   }
 
   /**

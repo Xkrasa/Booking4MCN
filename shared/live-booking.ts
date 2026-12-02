@@ -79,6 +79,7 @@ export interface LiveRoomItem {
   id: string;
   name: string;
   floor: string | null;
+  tags?: string[];
 }
 
 export interface BookingSlotItem {

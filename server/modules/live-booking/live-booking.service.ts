@@ -7,6 +7,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import {
   DRIZZLE_DATABASE,
@@ -15,6 +16,7 @@ import {
 import { liveBooking, liveRoom, streamerScore, conflictLog, makeupBooking, makeupRoom, roomGroupBinding } from '@server/database/schema';
 import { eq, and, or, inArray, notInArray, desc, gte, isNull, sql, type SQL } from 'drizzle-orm';
 import { OutboxService } from '@server/modules/notification/outbox.service';
+import { InAppNotificationService } from '@server/modules/notification/in-app-notification.service';
 import { LiveAttendanceService } from '@server/modules/live-attendance/live-attendance.service';
 import { ExternalStreamerService } from '@server/modules/external-streamer/external-streamer.service';
 import { StreamerScoreService } from '@server/modules/streamer-score/streamer-score.service';
@@ -118,6 +120,7 @@ export class LiveBookingService {
     private readonly liveAttendanceService: LiveAttendanceService,
     private readonly auditService: AuditService,
     private readonly settingsService?: SystemSettingsService,
+    @Optional() private readonly inAppNotification?: InAppNotificationService,
   ) {}
 
   /**
@@ -133,14 +136,23 @@ export class LiveBookingService {
    */
   async getLiveRooms(operatorName: string, isAdmin = false) {
     const items = await this.db
-      .select({ id: liveRoom.id, name: liveRoom.name, floor: liveRoom.floor })
+      .select({
+        id: liveRoom.id,
+        name: liveRoom.name,
+        floor: liveRoom.floor,
+        tags: liveRoom.tags,
+      })
       .from(liveRoom)
       .where(and(eq(liveRoom.active, true), isNull(liveRoom.deletedAt)))
       .orderBy(liveRoom.sortOrder);
     // 管理员不过滤：范围是给「运营」设的，管理员代运营补录时必须看得到全部房间
     // （建单侧 assertRoomPermission 同口径豁免，见 ADR-0023 决策 8）。
-    const withNormalizedNames = <T extends { name: string }>(rooms: T[]) =>
-      rooms.map((r) => ({ ...r, name: normalizeRoomName(r.name) }));
+    const withNormalizedNames = <T extends { name: string; tags?: string[] | null }>(rooms: T[]) =>
+      rooms.map((r) => ({
+        ...r,
+        name: normalizeRoomName(r.name),
+        ...(Array.isArray(r.tags) ? { tags: r.tags } : {}),
+      }));
     if (isAdmin) return { items: withNormalizedNames(items) };
 
     // 一次查全部绑定行（绑定表小，内存按房间分组），不做逐房间查询
@@ -650,6 +662,15 @@ export class LiveBookingService {
         await this.enqueueStatusNotification(c.id, 'confirmed', 'replaced', [c.bookedBy], {
           nickname: c.streamerNickname,
           sphId: c.streamerSphId,
+        });
+        const slotLabel = `${String(c.startHour).padStart(2, '0')}:00-${String(c.endHour).padStart(2, '0')}:00`;
+        await this.inAppNotification?.createSafe({
+          userId: c.bookedBy,
+          kind: 'booking_replaced',
+          title: '预约已被高分主播置换',
+          body: `${c.streamerNickname}（${c.bookingDate} ${slotLabel}，${roomName}）已被 ${dto.streamerNickname} 置换`,
+          link: '/streamer-booking',
+          relatedBookingId: c.id,
         });
       }
     }

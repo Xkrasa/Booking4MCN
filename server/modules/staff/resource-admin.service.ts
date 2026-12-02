@@ -15,8 +15,11 @@ import { loadBoundGroupsByRoom } from '@server/common/room-group-bindings';
 import { AuditService } from '@server/modules/audit/audit.service';
 import { ExternalStreamerService } from '@server/modules/external-streamer/external-streamer.service';
 import {
+  normalizeRoomTags,
   RESOURCE_NAME_MAX_LENGTH,
   ROOM_GROUP_NAME_MAX_LENGTH,
+  ROOM_TAG_MAX_LENGTH,
+  ROOM_TAGS_MAX_COUNT,
   type DeleteResourceBody,
   type ResourceItem,
   type ResourceKind,
@@ -74,6 +77,7 @@ export class ResourceAdminService {
         id: liveRoom.id,
         name: liveRoom.name,
         floor: liveRoom.floor,
+        tags: liveRoom.tags,
         sortOrder: liveRoom.sortOrder,
         active: liveRoom.active,
       })
@@ -85,6 +89,7 @@ export class ResourceAdminService {
       .select({
         id: makeupRoom.id,
         name: makeupRoom.name,
+        tags: makeupRoom.tags,
         sortOrder: makeupRoom.sortOrder,
         active: makeupRoom.active,
       })
@@ -164,18 +169,42 @@ export class ResourceAdminService {
     }
     const meta = RESOURCE_META[body.kind];
     const floor = meta.supportsFloor ? ((body.floor ?? '').trim() || null) : null;
+    const tags = body.tags !== undefined ? validateAndNormalizeRoomTags(body.tags) : undefined;
 
     if (body.id) {
-      const updated = await this.updateResourceRow(body.kind, body.id, name, floor, actor.userId);
+      const updated = await this.updateResourceRow(
+        body.kind,
+        body.id,
+        name,
+        floor,
+        tags,
+        actor.userId,
+      );
       if (updated.length === 0) throw new NotFoundException(`${meta.label}不存在`);
-      await this.audit(body.id, actor, { action: 'update', name, floor });
+      await this.audit(body.id, actor, {
+        action: 'update',
+        name,
+        floor,
+        ...(tags !== undefined ? { tags } : {}),
+      });
       return { id: body.id, message: '已更新' };
     }
 
     const nextOrder = await this.nextSortOrder(body.kind);
-    const inserted = await this.insertResourceRow(body.kind, name, floor, nextOrder);
+    const inserted = await this.insertResourceRow(
+      body.kind,
+      name,
+      floor,
+      tags ?? [],
+      nextOrder,
+    );
     const id = inserted[0]?.id ?? '';
-    await this.audit(id, actor, { action: 'create', name, floor });
+    await this.audit(id, actor, {
+      action: 'create',
+      name,
+      floor,
+      ...(tags && tags.length > 0 ? { tags } : {}),
+    });
     return { id, message: `已新增${meta.label}` };
   }
 
@@ -384,18 +413,30 @@ export class ResourceAdminService {
     id: string,
     name: string,
     floor: string | null,
+    tags: string[] | undefined,
     actorId: string,
   ): Promise<Array<{ id: string }>> {
     if (kind === 'live') {
       return this.db
         .update(liveRoom)
-        .set({ name, floor, updatedAt: new Date(), updatedBy: actorId })
+        .set({
+          name,
+          floor,
+          ...(tags !== undefined ? { tags } : {}),
+          updatedAt: new Date(),
+          updatedBy: actorId,
+        })
         .where(and(eq(liveRoom.id, id), isNull(liveRoom.deletedAt)))
         .returning({ id: liveRoom.id });
     }
     return this.db
       .update(makeupRoom)
-      .set({ name, updatedAt: new Date(), updatedBy: actorId })
+      .set({
+        name,
+        ...(tags !== undefined ? { tags } : {}),
+        updatedAt: new Date(),
+        updatedBy: actorId,
+      })
       .where(and(eq(makeupRoom.id, id), isNull(makeupRoom.deletedAt)))
       .returning({ id: makeupRoom.id });
   }
@@ -405,17 +446,18 @@ export class ResourceAdminService {
     kind: ResourceKind,
     name: string,
     floor: string | null,
+    tags: string[],
     sortOrder: number,
   ): Promise<Array<{ id: string }>> {
     if (kind === 'live') {
       return this.db
         .insert(liveRoom)
-        .values({ name, floor, sortOrder })
+        .values({ name, floor, tags, sortOrder })
         .returning({ id: liveRoom.id });
     }
     return this.db
       .insert(makeupRoom)
-      .values({ name, sortOrder })
+      .values({ name, tags, sortOrder })
       .returning({ id: makeupRoom.id });
   }
 
@@ -464,12 +506,27 @@ function normalizeGroups(groups: string[]): string[] {
   return result;
 }
 
+function validateAndNormalizeRoomTags(raw: string[]): string[] {
+  const tags = normalizeRoomTags(raw);
+  if (tags.length > ROOM_TAGS_MAX_COUNT) {
+    throw new BadRequestException(`设备标签最多配置 ${ROOM_TAGS_MAX_COUNT} 个`);
+  }
+  const overlong = tags.find((tag) => tag.length > ROOM_TAG_MAX_LENGTH);
+  if (overlong) {
+    throw new BadRequestException(
+      `单个设备标签不能超过 ${ROOM_TAG_MAX_LENGTH} 个字符`,
+    );
+  }
+  return tags;
+}
+
 function toItem(
   kind: ResourceKind,
   row: {
     id: string;
     name: string;
     floor?: string | null;
+    tags?: string[] | null;
     sortOrder: number;
     active: boolean;
   },
@@ -480,6 +537,7 @@ function toItem(
     id: row.id,
     name: row.name,
     floor: row.floor ?? null,
+    tags: Array.isArray(row.tags) ? row.tags : [],
     sortOrder: row.sortOrder,
     active: row.active,
     referenceCount,

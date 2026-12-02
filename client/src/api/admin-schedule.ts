@@ -43,12 +43,15 @@ export async function getWeeklyScheduleRange(
   return res.data;
 }
 
-/** 房间下拉：只取启用中的房间，不携带任何排班/指标数据 */
+/** 房间下拉：默认取启用中房间；传 weekStart 时额外并入该周有记录的已停用房 */
 export async function getScheduleRooms(
   type: 'streamer' | 'makeup',
+  weekStart?: string,
 ): Promise<ScheduleRoomsResponse> {
+  const params: Record<string, string> = { type };
+  if (weekStart) params.weekStart = weekStart;
   const res = await axiosForBackend.get('/api/admin/schedule/rooms', {
-    params: { type },
+    params,
   });
   return res.data;
 }

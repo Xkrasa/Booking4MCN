@@ -50,19 +50,26 @@ export interface ScheduleTimeSlot {
   bookings: ScheduleCell[];
 }
 
+export interface ScheduleRoomItem {
+  id: string;
+  name: string;
+  /** 未传或 true 表示在用；false 表示已停用（历史排班/维保保真行） */
+  active?: boolean;
+  /** 设备/场景标签 */
+  tags?: string[];
+}
+
 export interface ScheduleResponse {
-  rooms: Array<{ id: string; name: string }>;
+  rooms: ScheduleRoomItem[];
   timeSlots: ScheduleTimeSlot[];
 }
 
 /**
- * 排班总览的**房间下拉**专用响应：只有启用中的房间，不含预约、评分、流水与履约。
- *
- * 存在理由：页面此前用「完整单日排班」来探测房间集合，等于为了一个下拉跑完整条
- * 日流水线（全房间预约 + 日流水 + 实播时长 + 运营组）。房间集合与这些指标无关。
+ * 排班总览的**房间下拉**专用响应：默认返回启用中房间；传入 weekStart 时额外并入该周
+ * 有历史预约或维保记录的已停用房间（ADR-0011），不含评分、流水与履约。
  */
 export interface ScheduleRoomsResponse {
-  rooms: Array<{ id: string; name: string }>;
+  rooms: ScheduleRoomItem[];
 }
 
 /** 周范围排班：1 个请求覆盖 7 天格子与维保，替代逐日扇出 */

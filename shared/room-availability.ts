@@ -7,6 +7,7 @@ export interface RoomAvailabilityItem {
   roomId: string;
   roomName: string;
   floor: string | null;
+  tags?: string[];
   status: RoomAvailabilityStatus;
   freeHours: number[];
   conflictHours: number[];
@@ -24,6 +25,7 @@ export interface RoomAvailabilityRoomInput {
   id: string;
   name: string;
   floor?: string | null;
+  tags?: string[];
 }
 
 export interface RoomAvailabilityBookingInput {
@@ -131,6 +133,7 @@ export function evaluateRoomsAvailability(input: {
         roomId: room.id,
         roomName: room.name,
         floor: room.floor ?? null,
+        ...(room.tags && room.tags.length > 0 ? { tags: room.tags } : {}),
         status,
         freeHours,
         conflictHours,

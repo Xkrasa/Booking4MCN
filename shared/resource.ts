@@ -18,6 +18,8 @@ export interface ResourceItem {
   name: string;
   /** 楼层（仅直播间有） */
   floor: string | null;
+  /** 设备/场景标签（如「绿幕」「4K相机」） */
+  tags?: string[];
   sortOrder: number;
   active: boolean;
   /**
@@ -45,6 +47,7 @@ export interface UpsertResourceBody {
   id?: string;
   name: string;
   floor?: string | null;
+  tags?: string[];
 }
 
 export interface SetResourceActiveBody {
@@ -98,6 +101,64 @@ export const ROOM_GROUP_NAME_MAX_LENGTH = 100;
 
 /** 资源名称长度上限（与 schema 的 varchar(100) 对齐） */
 export const RESOURCE_NAME_MAX_LENGTH = 100;
+
+/** 单个房间最多配置的设备/场景标签数 */
+export const ROOM_TAGS_MAX_COUNT = 10;
+
+/** 单个房间设备标签最大字符数 */
+export const ROOM_TAG_MAX_LENGTH = 20;
+
+/**
+ * 归一化房间设备标签列表：trim、去空、保序去重。
+ * 长度/数量超限校验由业务层在写库前显式执行，此函数本身不做静默截断，
+ * 以便调用方精确感知并提示超限输入。
+ */
+export function normalizeRoomTags(raw: readonly string[] | null | undefined): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    const tag = String(item ?? '').trim();
+    if (!tag || seen.has(tag)) continue;
+    seen.add(tag);
+    result.push(tag);
+  }
+  return result;
+}
+
+/** 解析逗号/顿号分隔的标签输入串并归一化 */
+export function parseRoomTagsInput(text: string): string[] {
+  return normalizeRoomTags((text ?? '').split(/[,，、\n]/));
+}
+
+/**
+ * ADR-0011 历史保真并集：收集「目标区间内有预约 或 有对应域维保块」但不在活跃房集合中的房间 ID。
+ */
+export function collectMissingHistoricalRoomIds(
+  activeRoomIds: ReadonlySet<string>,
+  bookingRoomIds: readonly (string | null | undefined)[],
+  maintenanceBlocks: readonly { roomType: string; roomId: string }[],
+  targetRoomType: 'live' | 'makeup',
+): string[] {
+  const seen = new Set<string>();
+  const missing: string[] = [];
+  const collect = (roomId: string | null | undefined) => {
+    const id = (roomId ?? '').trim();
+    if (!id || activeRoomIds.has(id) || seen.has(id)) return;
+    seen.add(id);
+    missing.push(id);
+  };
+
+  for (const roomId of bookingRoomIds) {
+    collect(roomId);
+  }
+  for (const block of maintenanceBlocks) {
+    if (block.roomType === targetRoomType) {
+      collect(block.roomId);
+    }
+  }
+  return missing;
+}
 
 /**
  * 停用资源的提示语。

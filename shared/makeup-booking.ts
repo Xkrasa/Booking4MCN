@@ -257,6 +257,7 @@ export interface MyMakeupBookingItem {
 export interface MakeupRoomItem {
   id: string;
   name: string;
+  tags?: string[];
 }
 
 export interface StreamerOption {

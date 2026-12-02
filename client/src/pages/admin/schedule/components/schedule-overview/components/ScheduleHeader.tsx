@@ -10,8 +10,9 @@ import {
 import { StreamerSearchBox } from '../StreamerSearchBox';
 import { SegmentedControl } from '@/components/segmented-control';
 import { HintTooltip } from '@/components/hint-tooltip';
+import { FieldChip } from '@/components/business-ui/field-chip';
 import { cn } from '@/lib/utils';
-import type { StreamerSearchItem } from '@shared/admin-schedule';
+import type { ScheduleRoomItem, StreamerSearchItem } from '@shared/admin-schedule';
 import type { ScheduleViewMode } from '../hooks/useScheduleData';
 
 export interface ScheduleHeaderProps {
@@ -24,7 +25,7 @@ export interface ScheduleHeaderProps {
   /** 调试视图可见性（管理员或运营）；未传时回落到 `isAdmin` */
   canViewDebug?: boolean;
   gridType: 'streamer' | 'makeup';
-  rooms: Array<{ id: string; name: string }>;
+  rooms: ScheduleRoomItem[];
   selectedRoomId: string | null;
   selectedRoomName: string | undefined;
   weekStartKey: string;
@@ -98,15 +99,20 @@ export const ScheduleHeader: React.FC<ScheduleHeaderProps> = ({
         {viewMode !== 'matrix' && (
           <Popover open={roomSelectOpen} onOpenChange={setRoomSelectOpen}>
             <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="h-8 text-xs min-w-[140px] justify-between font-medium">
+              <Button variant="outline" size="sm" className="h-8 text-xs min-w-[140px] justify-between gap-1.5 font-medium">
                 <span className="truncate">
                   {selectedRoomName ?? (gridType === 'streamer' ? '选择直播间' : '选择化妆间')}
                 </span>
+                {rooms.find((r) => r.id === selectedRoomId)?.active === false && (
+                  <FieldChip family="neutral" className="py-0 text-xs">
+                    已停用
+                  </FieldChip>
+                )}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-56 p-1" align="start">
+            <PopoverContent className="w-60 p-1" align="start">
               <div className="space-y-0.5 max-h-72 overflow-y-auto">
-                {rooms.map((room: { id: string; name: string }) => (
+                {rooms.map((room) => (
                   <button
                     key={room.id}
                     type="button"
@@ -115,13 +121,20 @@ export const ScheduleHeader: React.FC<ScheduleHeaderProps> = ({
                       setRoomSelectOpen(false);
                     }}
                     className={cn(
-                      'w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between',
+                      'w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2',
                       selectedRoomId === room.id
                         ? 'bg-accent font-semibold text-accent-foreground'
                         : 'hover:bg-muted/60 text-muted-foreground',
                     )}
                   >
-                    <span className="truncate">{room.name}</span>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span className="truncate">{room.name}</span>
+                      {room.active === false && (
+                        <FieldChip family="neutral" className="py-0 text-xs">
+                          已停用
+                        </FieldChip>
+                      )}
+                    </span>
                     {selectedRoomId === room.id && <Check className="size-3 shrink-0 text-primary" />}
                   </button>
                 ))}

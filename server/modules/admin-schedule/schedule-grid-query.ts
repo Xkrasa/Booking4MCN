@@ -44,10 +44,12 @@ import {
 import type {
   ScheduleCell,
   ScheduleResponse,
+  ScheduleRoomItem,
   ScheduleRoomsResponse,
   StreamerSearchItem,
   WeeklyScheduleRangeResponse,
 } from '@shared/admin-schedule';
+import { collectMissingHistoricalRoomIds } from '@shared/resource';
 
 type ScoreInfo = {
   nickname: string;
@@ -137,31 +139,102 @@ export async function searchStreamerBookingsQuery(
   }));
 }
 
+function formatScheduleRoomItem(
+  row: { id: string; name: string; tags?: string[] | null },
+  type: 'streamer' | 'makeup',
+  active = true,
+): ScheduleRoomItem {
+  const name = type === 'streamer' ? normalizeRoomName(row.name) : row.name;
+  const tags = Array.isArray(row.tags) && row.tags.length > 0 ? row.tags : undefined;
+  return {
+    id: row.id,
+    name,
+    ...(active ? {} : { active: false }),
+    ...(tags ? { tags } : {}),
+  };
+}
+
 /**
- * 房间下拉：只返回启用中的房间（排班总览的探测请求）。
- *
- * 与 `getSchedule` 的区别只在**不查**任何预约/评分/流水/履约——房间集合与这些
- * 无关。规范化口径与两个网格的 `rooms` 完全一致（直播规范化名称、妆造保持原值），
- * 否则同一间房在下拉与网格里会显示成两个名字。
+ * 房间下拉：默认仅返回启用中的房间；传入 weekStart 时按 ADR-0011 额外并入该周
+ * 有在册预约或维保记录的已停用房间，支持历史周排班回看。
  */
 export async function listScheduleRoomsQuery(
   db: PostgresJsDatabase,
   type: 'streamer' | 'makeup',
+  options?: { weekStart?: string; maintenance?: RoomMaintenanceService },
 ): Promise<ScheduleRoomsResponse> {
-  if (type === 'makeup') {
-    const rows = await db
-      .select({ id: makeupRoom.id, name: makeupRoom.name })
-      .from(makeupRoom)
-      .where(and(eq(makeupRoom.active, true), isNull(makeupRoom.deletedAt)))
-      .orderBy(makeupRoom.sortOrder);
-    return { rooms: rows };
-  }
+  const table = type === 'makeup' ? makeupRoom : liveRoom;
   const rows = await db
-    .select({ id: liveRoom.id, name: liveRoom.name })
-    .from(liveRoom)
-    .where(and(eq(liveRoom.active, true), isNull(liveRoom.deletedAt)))
-    .orderBy(liveRoom.sortOrder);
-  return { rooms: rows.map((r) => ({ ...r, name: normalizeRoomName(r.name) })) };
+    .select({ id: table.id, name: table.name, tags: table.tags })
+    .from(table)
+    .where(and(eq(table.active, true), isNull(table.deletedAt)))
+    .orderBy(table.sortOrder);
+  const rooms: ScheduleRoomItem[] = rows.map((r) => formatScheduleRoomItem(r, type, true));
+
+  const weekStart = options?.weekStart?.trim();
+  if (!weekStart || !isValidDateStr(weekStart)) {
+    return { rooms };
+  }
+
+  const baseTime = new Date(`${weekStart}T00:00:00Z`).getTime();
+  const dates: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    dates.push(new Date(baseTime + i * 86400000).toISOString().slice(0, 10));
+  }
+  const activeIds = new Set(rooms.map((r) => r.id));
+
+  const bookingDates =
+    type === 'streamer' ? [getSurroundingDates(dates[0])[0], ...dates] : dates;
+  const bookingRowsPromise =
+    type === 'streamer'
+      ? db
+          .select({ roomId: liveBooking.roomId })
+          .from(liveBooking)
+          .where(
+            and(
+              inArray(liveBooking.bookingDate, bookingDates),
+              inArray(liveBooking.status, [...ACTIVE_LIVE_BOOKING_STATUSES]),
+            ),
+          )
+      : db
+          .select({ roomId: makeupBooking.roomId })
+          .from(makeupBooking)
+          .where(
+            and(
+              inArray(makeupBooking.bookingDate, bookingDates),
+              inArray(makeupBooking.status, [...ACTIVE_MAKEUP_BOOKING_STATUSES]),
+            ),
+          );
+
+  const maintenancePromise = options?.maintenance
+    ? options.maintenance.getBlocksForDates(dates).catch(() => ({} as Record<string, MaintenanceBlock[]>))
+    : Promise.resolve({} as Record<string, MaintenanceBlock[]>);
+
+  const [bookingRows, maintenanceByDate] = await Promise.all([
+    bookingRowsPromise,
+    maintenancePromise,
+  ]);
+
+  const maintenanceBlocks = Object.values(maintenanceByDate).flat();
+  const missingIds = collectMissingHistoricalRoomIds(
+    activeIds,
+    bookingRows.map((b) => b.roomId),
+    maintenanceBlocks,
+    type === 'makeup' ? 'makeup' : 'live',
+  );
+
+  if (missingIds.length > 0) {
+    const extraRows = await db
+      .select({ id: table.id, name: table.name, tags: table.tags })
+      .from(table)
+      .where(inArray(table.id, missingIds))
+      .orderBy(table.sortOrder);
+    for (const r of extraRows) {
+      rooms.push(formatScheduleRoomItem(r, type, false));
+    }
+  }
+
+  return { rooms };
 }
 
 /** 批量查询并计算主播的履约状态（正常绿灯 / 迟到黄灯 / 违约红灯） */
@@ -286,68 +359,80 @@ async function getStreamerScheduleRangeQuery(
   dailySchedule: Record<string, ScheduleResponse>;
   metricsDegraded: boolean;
 }> {
-  // 行 = 启用中房间 ∪ 范围内有在册预约的房间（ADR-0011 历史保真：停用房间不从历史视图消失）
+  // 行 = 启用中房间 ∪ 范围内有在册预约或维保记录的房间（ADR-0011 历史保真：停用房间不从历史视图消失）
   const roomCondition = and(
     eq(liveRoom.active, true),
     isNull(liveRoom.deletedAt),
     roomIds && roomIds.length > 0 ? inArray(liveRoom.id, roomIds) : undefined,
   );
   const rawRooms = await deps.db
-    .select({ id: liveRoom.id, name: liveRoom.name })
+    .select({ id: liveRoom.id, name: liveRoom.name, tags: liveRoom.tags })
     .from(liveRoom)
     .where(roomCondition)
     .orderBy(liveRoom.sortOrder);
-  const rooms = rawRooms.map((r) => ({ ...r, name: normalizeRoomName(r.name) }));
+  const rooms: ScheduleRoomItem[] = rawRooms.map((r) =>
+    formatScheduleRoomItem(r, 'streamer', true),
+  );
 
   // 跨午夜：首日的跨午夜预约落在前一日（dates[0] 的 prev），与单日路径同口径
   const [prevDate] = getSurroundingDates(dates[0]);
-  const bookings = await deps.db
-    .select({
-      id: liveBooking.id,
-      roomId: liveBooking.roomId,
-      bookingDate: liveBooking.bookingDate,
-      startHour: liveBooking.startHour,
-      endHour: liveBooking.endHour,
-      streamerNickname: liveBooking.streamerNickname,
-      streamerSphId: liveBooking.streamerSphId,
-      operatorName: liveBooking.operatorName,
-      currentOperator: streamerScore.operator,
-      status: liveBooking.status,
-      bookingType: liveBooking.bookingType,
-      bookedBy: liveBooking.bookedBy,
-      compositeScore: streamerScore.compositeScore,
-      monthlyRevenue: streamerScore.monthlyRevenue,
-    })
-    .from(liveBooking)
-    .leftJoin(streamerScore, eq(liveBooking.streamerSphId, streamerScore.sphId))
-    .where(
-      and(
-        inArray(liveBooking.bookingDate, [prevDate, ...dates]),
-        inArray(liveBooking.status, [...ACTIVE_LIVE_BOOKING_STATUSES]),
-        // 房间下推：只选一间时不该读全房间的预约，也不该为无关房间的主播查数仓
-        roomIds && roomIds.length > 0
-          ? inArray(liveBooking.roomId, roomIds)
-          : undefined,
+  const [bookings, maintenanceBlocksByDate] = await Promise.all([
+    deps.db
+      .select({
+        id: liveBooking.id,
+        roomId: liveBooking.roomId,
+        bookingDate: liveBooking.bookingDate,
+        startHour: liveBooking.startHour,
+        endHour: liveBooking.endHour,
+        streamerNickname: liveBooking.streamerNickname,
+        streamerSphId: liveBooking.streamerSphId,
+        operatorName: liveBooking.operatorName,
+        currentOperator: streamerScore.operator,
+        status: liveBooking.status,
+        bookingType: liveBooking.bookingType,
+        bookedBy: liveBooking.bookedBy,
+        compositeScore: streamerScore.compositeScore,
+        monthlyRevenue: streamerScore.monthlyRevenue,
+      })
+      .from(liveBooking)
+      .leftJoin(streamerScore, eq(liveBooking.streamerSphId, streamerScore.sphId))
+      .where(
+        and(
+          inArray(liveBooking.bookingDate, [prevDate, ...dates]),
+          inArray(liveBooking.status, [...ACTIVE_LIVE_BOOKING_STATUSES]),
+          // 房间下推：只选一间时不该读全房间的预约，也不该为无关房间的主播查数仓
+          roomIds && roomIds.length > 0
+            ? inArray(liveBooking.roomId, roomIds)
+            : undefined,
+        ),
       ),
-    );
+    preloadedMaintenance
+      ? Promise.resolve(preloadedMaintenance)
+      : deps.maintenance
+          .getBlocksForDates(dates)
+          .catch(() => ({} as Record<string, MaintenanceBlock[]>)),
+  ]);
 
-  // 补齐已停用/软删但该范围内仍有历史预约的房间行（仅在真正缺失时才补查）
+  // 补齐已停用/软删但该范围内仍有历史预约或维保记录的房间行（仅在真正缺失时才补查）
   const activeRoomIdSet = new Set(rooms.map((r) => r.id));
-  const missingRoomIds = [
-    ...new Set(
-      bookings
-        .map((b) => b.roomId)
-        .filter((rid) => rid && !activeRoomIdSet.has(rid)),
-    ),
-  ];
+  const requestedRoomSet = roomIds && roomIds.length > 0 ? new Set(roomIds) : null;
+  const scopedMaintenanceBlocks = Object.values(maintenanceBlocksByDate)
+    .flat()
+    .filter((b) => !requestedRoomSet || requestedRoomSet.has(b.roomId));
+  const missingRoomIds = collectMissingHistoricalRoomIds(
+    activeRoomIdSet,
+    bookings.map((b) => b.roomId),
+    scopedMaintenanceBlocks,
+    'live',
+  );
   if (missingRoomIds.length > 0) {
     const extraRooms = await deps.db
-      .select({ id: liveRoom.id, name: liveRoom.name })
+      .select({ id: liveRoom.id, name: liveRoom.name, tags: liveRoom.tags })
       .from(liveRoom)
       .where(inArray(liveRoom.id, missingRoomIds))
       .orderBy(liveRoom.sortOrder);
     for (const r of extraRooms) {
-      rooms.push({ id: r.id, name: `${normalizeRoomName(r.name)}（已停用）` });
+      rooms.push(formatScheduleRoomItem(r, 'streamer', false));
     }
   }
 
@@ -361,8 +446,6 @@ async function getStreamerScheduleRangeQuery(
   }
 
   // 管理员关闭/维保的时段（当日不可预约，复用 RoomMaintenanceService 跨日裁剪结果）
-  const maintenanceBlocksByDate =
-    preloadedMaintenance ?? (await deps.maintenance.getBlocksForDates(dates));
   const closedHourMap = new Map<string, Set<number>>();
   for (const d of dates) {
     for (const block of maintenanceBlocksByDate[d] ?? []) {
@@ -484,66 +567,80 @@ async function getMakeupScheduleRangeQuery(
   deps: ScheduleGridQueryDeps,
   dates: string[],
   roomIds?: string[],
+  preloadedMaintenance?: Record<string, MaintenanceBlock[]>,
 ): Promise<Record<string, ScheduleResponse>> {
-  // 行 = 启用中化妆间 ∪ 范围内有在册预约的化妆间（历史保真）
+  // 行 = 启用中化妆间 ∪ 范围内有在册预约或维保记录的化妆间（ADR-0011 历史保真）
   const roomCondition = and(
     eq(makeupRoom.active, true),
     isNull(makeupRoom.deletedAt),
     roomIds && roomIds.length > 0 ? inArray(makeupRoom.id, roomIds) : undefined,
   );
   const rawRooms = await deps.db
-    .select({ id: makeupRoom.id, name: makeupRoom.name })
+    .select({ id: makeupRoom.id, name: makeupRoom.name, tags: makeupRoom.tags })
     .from(makeupRoom)
     .where(roomCondition)
     .orderBy(makeupRoom.sortOrder);
-  const rooms = [...rawRooms];
+  const rooms: ScheduleRoomItem[] = rawRooms.map((r) =>
+    formatScheduleRoomItem(r, 'makeup', true),
+  );
 
-  const bookings = await deps.db
-    .select({
-      id: makeupBooking.id,
-      roomId: makeupBooking.roomId,
-      bookingDate: makeupBooking.bookingDate,
-      slotIndex: makeupBooking.slotIndex,
-      artistName: makeupBooking.artistName,
-      associatedSphId: makeupBooking.associatedSphId,
-      associatedNickname: makeupBooking.associatedNickname,
-      operatorName: makeupBooking.operatorName,
-      status: makeupBooking.status,
-      bookingType: makeupBooking.bookingType,
-      bookedBy: makeupBooking.bookedBy,
-      makeupEffectImage: makeupBooking.makeupEffectImage,
-      onscreenImage: makeupBooking.onscreenImage,
-      attendanceStatus: makeupBooking.attendanceStatus,
-      makeupEffect: makeupBooking.makeupEffect,
-    })
-    .from(makeupBooking)
-    .where(
-      and(
-        inArray(makeupBooking.bookingDate, dates),
-        inArray(makeupBooking.status, [...ACTIVE_MAKEUP_BOOKING_STATUSES]),
-        // 房间下推（与直播域同口径）
-        roomIds && roomIds.length > 0
-          ? inArray(makeupBooking.roomId, roomIds)
-          : undefined,
+  const [bookings, maintenanceBlocksByDate] = await Promise.all([
+    deps.db
+      .select({
+        id: makeupBooking.id,
+        roomId: makeupBooking.roomId,
+        bookingDate: makeupBooking.bookingDate,
+        slotIndex: makeupBooking.slotIndex,
+        artistName: makeupBooking.artistName,
+        associatedSphId: makeupBooking.associatedSphId,
+        associatedNickname: makeupBooking.associatedNickname,
+        operatorName: makeupBooking.operatorName,
+        status: makeupBooking.status,
+        bookingType: makeupBooking.bookingType,
+        bookedBy: makeupBooking.bookedBy,
+        makeupEffectImage: makeupBooking.makeupEffectImage,
+        onscreenImage: makeupBooking.onscreenImage,
+        attendanceStatus: makeupBooking.attendanceStatus,
+        makeupEffect: makeupBooking.makeupEffect,
+      })
+      .from(makeupBooking)
+      .where(
+        and(
+          inArray(makeupBooking.bookingDate, dates),
+          inArray(makeupBooking.status, [...ACTIVE_MAKEUP_BOOKING_STATUSES]),
+          // 房间下推（与直播域同口径）
+          roomIds && roomIds.length > 0
+            ? inArray(makeupBooking.roomId, roomIds)
+            : undefined,
+        ),
       ),
-    );
+    preloadedMaintenance
+      ? Promise.resolve(preloadedMaintenance)
+      : deps.maintenance
+          ?.getBlocksForDates(dates)
+          .catch(() => ({} as Record<string, MaintenanceBlock[]>)) ??
+        Promise.resolve({} as Record<string, MaintenanceBlock[]>),
+  ]);
 
   const activeMakeupRoomIds = new Set(rooms.map((r) => r.id));
-  const missingMakeupRoomIds = [
-    ...new Set(
-      bookings
-        .map((b) => b.roomId)
-        .filter((rid) => rid && !activeMakeupRoomIds.has(rid)),
-    ),
-  ];
+  const requestedRoomSet = roomIds && roomIds.length > 0 ? new Set(roomIds) : null;
+  const scopedMaintenanceBlocks = Object.values(maintenanceBlocksByDate)
+    .flat()
+    .filter((b) => !requestedRoomSet || requestedRoomSet.has(b.roomId));
+  const missingMakeupRoomIds = collectMissingHistoricalRoomIds(
+    activeMakeupRoomIds,
+    bookings.map((b) => b.roomId),
+    scopedMaintenanceBlocks,
+    'makeup',
+  );
   if (missingMakeupRoomIds.length > 0) {
     const extraRooms = await deps.db
-      .select({ id: makeupRoom.id, name: makeupRoom.name })
+      .select({ id: makeupRoom.id, name: makeupRoom.name, tags: makeupRoom.tags })
       .from(makeupRoom)
       .where(inArray(makeupRoom.id, missingMakeupRoomIds))
       .orderBy(makeupRoom.sortOrder);
     for (const r of extraRooms) {
-      rooms.push({ id: r.id, name: `${r.name}（已停用）` });
+      rooms.push(formatScheduleRoomItem(r, 'makeup', false));
     }
   }
 
@@ -552,7 +649,7 @@ async function getMakeupScheduleRangeQuery(
       dates.map((d) => [
         d,
         {
-          rooms: [] as Array<{ id: string; name: string }>,
+          rooms: [] as ScheduleRoomItem[],
           timeSlots: MAKEUP_SLOTS.map((s) => ({ label: s.name, bookings: [] })),
         },
       ]),
@@ -725,7 +822,7 @@ export async function getWeeklyScheduleQuery(
       : null;
   const dailySchedule: Record<string, ScheduleResponse> =
     streamerResult?.dailySchedule ??
-    (await getMakeupScheduleRangeQuery(deps, dates, roomIds));
+    (await getMakeupScheduleRangeQuery(deps, dates, roomIds, maintenanceByDate));
 
   return {
     startDate: baseDate,

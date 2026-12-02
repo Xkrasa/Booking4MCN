@@ -106,9 +106,9 @@ export const roomMaintenanceKeys = {
 
 export const adminScheduleKeys = {
   all: ['admin-schedule'] as const,
-  /** 房间下拉（只含启用中的房间） */
-  rooms: (type: 'streamer' | 'makeup') =>
-    [...adminScheduleKeys.all, 'rooms', { type }] as const,
+  /** 房间下拉（默认只含启用中房间；传入 weekStart 时含历史周有记录的停用房） */
+  rooms: (type: 'streamer' | 'makeup', weekStart?: string) =>
+    [...adminScheduleKeys.all, 'rooms', { type, weekStart: weekStart ?? '' }] as const,
   weekly: (
     weekStart: string,
     type: 'streamer' | 'makeup' | 'debug',
@@ -274,10 +274,14 @@ export function useUpdateMakeupEffect() {
  * （全房间预约 + 日流水 + 实播时长 + 运营组），而页面只消费 `rooms`。
  * 房间很少变动，不做轮询；窗口聚焦时按 staleTime 自然刷新。
  */
-export function useScheduleRooms(type: 'streamer' | 'makeup', enabled = true) {
+export function useScheduleRooms(
+  type: 'streamer' | 'makeup',
+  enabled = true,
+  weekStart?: string,
+) {
   return useQuery({
-    queryKey: adminScheduleKeys.rooms(type),
-    queryFn: () => getScheduleRooms(type),
+    queryKey: adminScheduleKeys.rooms(type, weekStart),
+    queryFn: () => getScheduleRooms(type, weekStart),
     enabled,
     staleTime: 60 * 1000,
   });

@@ -1,8 +1,9 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Lock, Wrench, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { FieldChip } from '@/components/business-ui/field-chip';
 import { cn } from '@/lib/utils';
-import type { ScheduleCell, ScheduleResponse } from '@shared/admin-schedule';
+import type { ScheduleCell, ScheduleResponse, ScheduleRoomItem } from '@shared/admin-schedule';
 import { getBeijingDateStr } from '@shared/booking-window';
 import { isLiveSlotStarted } from '@shared/live-booking';
 import { MAKEUP_SLOT_MINUTES } from '@shared/makeup-booking';
@@ -107,7 +108,7 @@ function findCellMaintenance(
 }
 
 interface MatrixRoomRowProps {
-  room: { id: string; name: string };
+  room: ScheduleRoomItem;
   gridType: 'streamer' | 'makeup';
   date: string;
   slotCount: number;
@@ -180,6 +181,12 @@ const MatrixRoomRow = memo(function MatrixRoomRow({
         continue;
       }
 
+      if (room.active === false) {
+        out.push({ kind: 'past', colStart: colIdx, colSpan: 1 });
+        colIdx += 1;
+        continue;
+      }
+
       if (gridType === 'streamer' && canCreateLive) {
         if (!bookableRoomsLoading && !roomBookable) {
           out.push({ kind: 'forbidden', colStart: colIdx, colSpan: 1 });
@@ -204,6 +211,7 @@ const MatrixRoomRow = memo(function MatrixRoomRow({
     gridType,
     maintenanceBlocks,
     room.id,
+    room.active,
     canCreateLive,
     bookableRoomsLoading,
     roomBookable,
@@ -211,16 +219,39 @@ const MatrixRoomRow = memo(function MatrixRoomRow({
     date,
   ]);
 
+  const tags = room.tags ?? [];
+
   return (
     <tr className="border-b border-border/70 last:border-b-0">
       <th
         scope="row"
         className="sticky left-0 z-10 w-36 min-w-36 border-r border-border bg-card px-3 py-2 text-left text-xs font-semibold text-foreground align-middle"
       >
-        <div className="truncate" title={room.name}>
-          {room.name}
+        <div className="flex items-center gap-1 min-w-0">
+          <span className="truncate" title={room.name}>
+            {room.name}
+          </span>
+          {room.active === false && (
+            <FieldChip family="neutral" className="py-0 text-xs">
+              已停用
+            </FieldChip>
+          )}
         </div>
-        {canCreateLive && !bookableRoomsLoading && !roomBookable && (
+        {tags.length > 0 && (
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            {tags.slice(0, 2).map((tag) => (
+              <FieldChip key={tag} family="neutral" className="max-w-20 truncate py-0 text-xs">
+                {tag}
+              </FieldChip>
+            ))}
+            {tags.length > 2 && (
+              <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                +{tags.length - 2}
+              </span>
+            )}
+          </div>
+        )}
+        {room.active !== false && canCreateLive && !bookableRoomsLoading && !roomBookable && (
           <div className="text-xs font-normal text-muted-foreground">无预约权限</div>
         )}
       </th>
@@ -342,6 +373,8 @@ const MatrixRoomRow = memo(function MatrixRoomRow({
           return (
             <td
               key={`${room.id}-p-${seg.colStart}`}
+              title={room.active === false ? '该房间已停用，仅保留历史排班' : undefined}
+              data-matrix-disabled={room.active === false ? 'true' : undefined}
               className="h-12 border-r border-border/60 bg-muted/20 align-middle"
             />
           );
@@ -424,7 +457,7 @@ export const DayRoomMatrix: React.FC<DayRoomMatrixProps> = ({
     if (gridType !== 'streamer' || !canCreateLive) return map;
     for (const room of rooms) {
       const set = new Set<number>();
-      if (bookableRoomsLoading || bookableRoomIds.has(room.id)) {
+      if (room.active !== false && (bookableRoomsLoading || bookableRoomIds.has(room.id))) {
         const arr = roomCellsMap.get(room.id) ?? [];
         for (let colIdx = 0; colIdx < slotCount; colIdx += 1) {
           const cell = arr[colIdx];

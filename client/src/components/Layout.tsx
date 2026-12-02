@@ -24,6 +24,7 @@ import {
 import { Check, Eye, KeyRound, Menu, X } from "lucide-react";
 import { toast } from "sonner";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
+import { InAppNotificationBell } from "@/components/InAppNotificationBell";
 import { UserAvatarThumb } from "@/components/UserAvatarThumb";
 import { AdminOnboardingBanner } from "@/components/AdminOnboardingBanner";
 import {
@@ -277,6 +278,10 @@ const Layout = () => {
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
+            )}
+
+            {!isGuest && Boolean(userInfo.user_id) && (
+              <InAppNotificationBell enabled />
             )}
 
             <DropdownMenu>

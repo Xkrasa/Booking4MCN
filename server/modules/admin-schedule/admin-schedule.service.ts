@@ -5,6 +5,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
 import {
   DRIZZLE_DATABASE,
@@ -18,6 +19,7 @@ import {
 import { eq, notInArray, and } from 'drizzle-orm';
 import { ExternalStreamerService } from '@server/modules/external-streamer/external-streamer.service';
 import { OutboxService } from '@server/modules/notification/outbox.service';
+import { InAppNotificationService } from '@server/modules/notification/in-app-notification.service';
 import { AuditService } from '@server/modules/audit/audit.service';
 import { RoomMaintenanceService } from '@server/modules/room-maintenance/room-maintenance.service';
 import type {
@@ -77,6 +79,7 @@ export class AdminScheduleService {
     private readonly outboxService: OutboxService,
     private readonly auditService: AuditService,
     private readonly maintenance: RoomMaintenanceService,
+    @Optional() private readonly inAppNotification?: InAppNotificationService,
   ) {}
 
   private get gridQueryDeps(): ScheduleGridQueryDeps {
@@ -104,9 +107,16 @@ export class AdminScheduleService {
     return getDailyScheduleQuery(this.gridQueryDeps, date, type, roomIds);
   }
 
-  /** 房间下拉：只返回启用中的房间（排班总览的探测请求） */
-  async listRooms(type: 'streamer' | 'makeup'): Promise<ScheduleRoomsResponse> {
-    return listScheduleRoomsQuery(this.db, type);
+  /** 房间下拉：默认返回启用中房间；传 weekStart 时并入该周有预约或维保记录的已停用房 */
+  async listRooms(
+    type: 'streamer' | 'makeup',
+    weekStart?: string,
+  ): Promise<ScheduleRoomsResponse> {
+    return listScheduleRoomsQuery(
+      this.db,
+      type,
+      weekStart ? { weekStart, maintenance: this.maintenance } : undefined,
+    );
   }
 
   /** 周聚合接口：主库 1 次范围读 + 数仓 1 次范围聚合，替代逐日扇出 */
@@ -266,6 +276,18 @@ export class AdminScheduleService {
           nickname: booking.streamerNickname,
           sphId: booking.streamerSphId,
         },
+      });
+      const slotLabel = `${String(booking.startHour).padStart(2, '0')}:00-${String(booking.endHour).padStart(2, '0')}:00`;
+      await this.inAppNotification?.createSafe({
+        userId: booking.bookedBy,
+        kind: action === 'approve' ? 'booking_approved' : 'booking_rejected',
+        title: action === 'approve' ? '预约已批准' : '预约已驳回',
+        body:
+          action === 'approve'
+            ? `${booking.streamerNickname}（${booking.bookingDate} ${slotLabel}）的直播间预约已获批准`
+            : `${booking.streamerNickname}（${booking.bookingDate} ${slotLabel}）的直播间预约已被驳回${reason ? `：${reason}` : ''}`,
+        link: '/streamer-booking',
+        relatedBookingId: id,
       });
     }
 
@@ -603,6 +625,16 @@ export class AdminScheduleService {
         userId,
         userName: operator,
       });
+      if (removed[0].bookedBy && removed[0].bookedBy !== userId) {
+        await this.inAppNotification?.createSafe({
+          userId: removed[0].bookedBy,
+          kind: 'booking_cancelled',
+          title: '预约已被管理员取消',
+          body: `${removed[0].streamerNickname}（${removed[0].bookingDate}）的直播间预约已被管理员强制取消`,
+          link: '/streamer-booking',
+          relatedBookingId: id,
+        });
+      }
     }
     await notifyMakeupCancelled(this.outboxService, linkedCancelled);
 

@@ -510,6 +510,7 @@ export const liveBooking = pgTable("live_booking", {
 export const makeupRoom = pgTable("makeup_room", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: varchar("name", { length: 100 }).notNull(),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
   sortOrder: integer("sort_order").notNull().default(0),
   active: boolean("active").notNull().default(true),
   deletedAt: customTimestamptz("deleted_at", { precision: 6 }),
@@ -529,6 +530,7 @@ export const liveRoom = pgTable("live_room", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: varchar("name", { length: 100 }).notNull(),
   floor: varchar("floor", { length: 20 }),
+  tags: jsonb("tags").$type<string[]>().notNull().default([]),
   sortOrder: integer("sort_order").notNull().default(0),
   active: boolean("active").notNull().default(true),
   deletedAt: customTimestamptz("deleted_at", { precision: 6 }),
@@ -615,6 +617,20 @@ export const localStreamer = pgTable("local_streamer", {
   index("idx_local_streamer_group").on(table.groupName),
 ]);
 
+export const inAppNotification = pgTable("in_app_notification", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: varchar("user_id", { length: 100 }).notNull(),
+  kind: varchar("kind", { length: 40 }).notNull(),
+  title: varchar("title", { length: 200 }).notNull(),
+  body: text("body").notNull().default(''),
+  link: varchar("link", { length: 300 }),
+  relatedBookingId: varchar("related_booking_id", { length: 64 }),
+  readAt: customTimestamptz("read_at", { precision: 3 }),
+  createdAt: customTimestamptz("_created_at", { precision: 3 }).notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  index("in_app_notification_user_read_created_idx").on(table.userId, table.readAt, table.createdAt),
+]);
+
 // table aliases
 export const attendanceLogTable = attendanceLog;
 export const banLiftRecordTable = banLiftRecord;
@@ -643,3 +659,4 @@ export const warehouseSyncStateTable = warehouseSyncState;
 export const localAccountTable = localAccount;
 export const systemSettingTable = systemSetting;
 export const localStreamerTable = localStreamer;
+export const inAppNotificationTable = inAppNotification;

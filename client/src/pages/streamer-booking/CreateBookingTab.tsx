@@ -167,6 +167,7 @@ const StepIndicator = ({
 
 const CreateBookingTab = () => {
   const [roomId, setRoomId] = useState<string>('');
+  const [selectedRoomTag, setSelectedRoomTag] = useState<string | null>(null);
   const [dates, setDates] = useState<Date[]>([]);
   const [nickname, setNickname] = useState('');
   const [sphId, setSphId] = useState('');
@@ -359,6 +360,20 @@ const CreateBookingTab = () => {
     () => new Map((roomAvailabilityQuery.data?.items ?? []).map((item) => [item.roomId, item])),
     [roomAvailabilityQuery.data],
   );
+  const allRoomTags = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const room of rooms) {
+      for (const tag of room.tags ?? []) {
+        const t = tag.trim();
+        if (!t || seen.has(t)) continue;
+        seen.add(t);
+        list.push(t);
+      }
+    }
+    return list;
+  }, [rooms]);
+
   const sortedRooms = useMemo(() => {
     const items = roomAvailabilityQuery.data?.items;
     if (!items || items.length === 0) return rooms;
@@ -367,6 +382,27 @@ const CreateBookingTab = () => {
       (a, b) => (orderMap.get(a.id) ?? 999) - (orderMap.get(b.id) ?? 999),
     );
   }, [rooms, roomAvailabilityQuery.data]);
+
+  const filteredRooms = useMemo(() => {
+    if (!selectedRoomTag) return sortedRooms;
+    return sortedRooms.filter((r) => (r.tags ?? []).includes(selectedRoomTag));
+  }, [sortedRooms, selectedRoomTag]);
+
+  useEffect(() => {
+    if (selectedRoomTag && !allRoomTags.includes(selectedRoomTag)) {
+      setSelectedRoomTag(null);
+      return;
+    }
+    if (
+      selectedRoomTag &&
+      filteredRooms.length > 0 &&
+      !filteredRooms.some((r) => r.id === roomId) &&
+      !pendingPrefillRef.current
+    ) {
+      setRoomId(filteredRooms[0].id);
+    }
+  }, [selectedRoomTag, allRoomTags, filteredRooms, roomId]);
+
   const alternativeRooms = useMemo(
     () =>
       (roomAvailabilityQuery.data?.items ?? [])
@@ -668,6 +704,47 @@ const CreateBookingTab = () => {
           <div className="space-y-6 min-w-0">
             {step === 1 && (
               <>
+                {allRoomTags.length > 0 && (
+                  <div
+                    role="group"
+                    aria-label="按设备标签筛选直播间"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    <span className="text-xs font-medium text-muted-foreground mr-1">
+                      设备标签：
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRoomTag(null)}
+                      className={cn(
+                        'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                        selectedRoomTag === null
+                          ? 'bg-primary text-primary-foreground'
+                          : 'border border-border bg-card text-muted-foreground hover:bg-muted/40',
+                      )}
+                    >
+                      全部
+                    </button>
+                    {allRoomTags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() =>
+                          setSelectedRoomTag((prev) => (prev === tag ? null : tag))
+                        }
+                        className={cn(
+                          'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                          selectedRoomTag === tag
+                            ? 'bg-primary text-primary-foreground'
+                            : 'border border-border bg-card text-muted-foreground hover:bg-muted/40',
+                        )}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div className="flex flex-col md:flex-row gap-4 md:items-end border-b border-border pb-4">
                   <div className="flex-1 space-y-1.5">
                     <Label>直播间</Label>
@@ -676,15 +753,23 @@ const CreateBookingTab = () => {
                         <SelectValue placeholder="选择直播间" />
                       </SelectTrigger>
                       <SelectContent>
-                        {sortedRooms.map((r) => {
+                        {filteredRooms.map((r) => {
                           const avail = availabilityByRoomId.get(r.id);
                           const badge = avail ? AVAILABILITY_BADGE_META[avail.status] : null;
+                          const tags = r.tags ?? [];
                           return (
                             <SelectItem key={r.id} value={r.id}>
                               <span className="inline-flex items-center justify-between gap-2 w-full">
-                                <span>
-                                  {r.name}
-                                  {r.floor ? ` · ${r.floor}` : ''}
+                                <span className="inline-flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate">
+                                    {r.name}
+                                    {r.floor ? ` · ${r.floor}` : ''}
+                                  </span>
+                                  {tags.slice(0, 2).map((tag) => (
+                                    <FieldChip key={tag} family="neutral" className="py-0 text-xs">
+                                      {tag}
+                                    </FieldChip>
+                                  ))}
                                 </span>
                                 {badge && (
                                   <FieldChip family={badge.family} className="ml-1 py-0 text-xs">

@@ -52,6 +52,7 @@ import {
 } from '@/api/admin-panel-queries';
 import { cn } from '@/lib/utils';
 import {
+  parseRoomTagsInput,
   RESOURCE_DISABLE_WARNING,
   RESOURCE_KIND_LABELS,
   RESOURCE_NAME_MAX_LENGTH,
@@ -96,11 +97,16 @@ const ResourcePanel: FC = () => {
   const [editTarget, setEditTarget] = useState<ResourceItem | null>(null);
   const [editName, setEditName] = useState('');
   const [editFloor, setEditFloor] = useState('');
+  const [editTags, setEditTags] = useState('');
   const [draftName, setDraftName] = useState<Record<ResourceKind, string>>({
     live: '',
     makeup: '',
   });
   const [draftFloor, setDraftFloor] = useState('');
+  const [draftTags, setDraftTags] = useState<Record<ResourceKind, string>>({
+    live: '',
+    makeup: '',
+  });
   /** 拖拽排序乐观顺序：松手即展示目标顺序，待服务端落库刷新或失败回滚后清除 */
   const [optimisticOrder, setOptimisticOrder] = useState<
     Partial<Record<ResourceKind, string[]>>
@@ -185,6 +191,7 @@ const ResourcePanel: FC = () => {
                 setEditTarget(item);
                 setEditName(item.name);
                 setEditFloor(item.floor ?? '');
+                setEditTags((item.tags ?? []).join('、'));
               }}
               onDelete={() => setPendingDelete(item)}
             />
@@ -219,19 +226,35 @@ const ResourcePanel: FC = () => {
             />
           </div>
         )}
+        <div className="space-y-1.5">
+          <Label className="text-xs font-medium text-muted-foreground">
+            设备标签（选填）
+          </Label>
+          <Input
+            className="h-8 w-48"
+            value={draftTags[kind]}
+            placeholder="如 绿幕,4K相机"
+            onChange={(event) =>
+              setDraftTags((prev) => ({ ...prev, [kind]: event.target.value }))
+            }
+          />
+        </div>
         <Button
           type="button"
           size="sm"
           disabled={upsert.isPending || !draftName[kind].trim()}
           onClick={async () => {
             try {
+              const parsedTags = parseRoomTagsInput(draftTags[kind]);
               const res = await upsert.mutateAsync({
                 kind,
                 name: draftName[kind],
                 floor: kind === 'live' ? draftFloor : null,
+                ...(parsedTags.length > 0 ? { tags: parsedTags } : {}),
               });
               notifyActionSuccess(res.message, '已添加资源', { id: `resource-create-${kind}` });
               setDraftName((prev) => ({ ...prev, [kind]: '' }));
+              setDraftTags((prev) => ({ ...prev, [kind]: '' }));
               if (kind === 'live') setDraftFloor('');
             } catch (error) {
               toast.error(extractApiErrorMessage(error, '新增失败'));
@@ -312,9 +335,11 @@ const ResourcePanel: FC = () => {
         target={editTarget}
         name={editName}
         floor={editFloor}
+        tagsInput={editTags}
         saving={upsert.isPending}
         onNameChange={setEditName}
         onFloorChange={setEditFloor}
+        onTagsInputChange={setEditTags}
         onClose={() => setEditTarget(null)}
         onSave={async () => {
           if (!editTarget) return;
@@ -324,6 +349,7 @@ const ResourcePanel: FC = () => {
               id: editTarget.id,
               name: editName,
               floor: editTarget.kind === 'live' ? editFloor : null,
+              tags: parseRoomTagsInput(editTags),
             });
             notifyActionSuccess(res.message, '名称已更新', { id: `resource-edit-${editTarget.id}` });
             setEditTarget(null);
@@ -477,6 +503,7 @@ const SortableResourceRow: FC<{
             已停用
           </Badge>
         )}
+        <RoomEquipmentTags tags={item.tags} />
         <RoomGroupChips groups={item.roomGroups} />
       </div>
       <div className="ml-auto flex shrink-0 flex-wrap items-center gap-1.5">
@@ -526,6 +553,28 @@ const SortableResourceRow: FC<{
           {item.active ? '停用' : '启用'}
         </Button>
       </div>
+    </div>
+  );
+};
+
+/** 行内设备标签 chips：最多三个，超出折叠为 +N */
+const ROOM_EQUIPMENT_TAG_LIMIT = 3;
+
+const RoomEquipmentTags: FC<{ tags?: string[] }> = ({ tags }) => {
+  const list = tags ?? [];
+  if (list.length === 0) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      {list.slice(0, ROOM_EQUIPMENT_TAG_LIMIT).map((tag) => (
+        <FieldChip key={tag} family="neutral" className="max-w-28 truncate">
+          {tag}
+        </FieldChip>
+      ))}
+      {list.length > ROOM_EQUIPMENT_TAG_LIMIT && (
+        <span className="shrink-0 rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-xs font-semibold leading-4 text-muted-foreground">
+          +{list.length - ROOM_EQUIPMENT_TAG_LIMIT}
+        </span>
+      )}
     </div>
   );
 };
@@ -714,12 +763,25 @@ const RenameResourceDialog: FC<{
   target: ResourceItem | null;
   name: string;
   floor: string;
+  tagsInput: string;
   saving: boolean;
   onNameChange: (next: string) => void;
   onFloorChange: (next: string) => void;
+  onTagsInputChange: (next: string) => void;
   onClose: () => void;
   onSave: () => void;
-}> = ({ target, name, floor, saving, onNameChange, onFloorChange, onClose, onSave }) => {
+}> = ({
+  target,
+  name,
+  floor,
+  tagsInput,
+  saving,
+  onNameChange,
+  onFloorChange,
+  onTagsInputChange,
+  onClose,
+  onSave,
+}) => {
   const saveDisabled = saving || !name.trim();
 
   return (
@@ -766,6 +828,20 @@ const RenameResourceDialog: FC<{
               />
             </div>
           )}
+          <div className="space-y-1.5">
+            <Label className="text-xs font-medium text-muted-foreground">
+              设备标签（逗号或顿号分隔）
+            </Label>
+            <Input
+              className="h-8"
+              value={tagsInput}
+              placeholder="如 绿幕, 4K相机, 立体声"
+              onChange={(event) => onTagsInputChange(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !saveDisabled) onSave();
+              }}
+            />
+          </div>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>

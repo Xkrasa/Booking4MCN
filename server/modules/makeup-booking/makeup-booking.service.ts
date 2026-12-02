@@ -408,11 +408,17 @@ export class MakeupBookingService {
    */
   async getMakeupRooms() {
     const rooms = await this.db
-      .select({ id: makeupRoom.id, name: makeupRoom.name })
+      .select({ id: makeupRoom.id, name: makeupRoom.name, tags: makeupRoom.tags })
       .from(makeupRoom)
       .where(and(eq(makeupRoom.active, true), isNull(makeupRoom.deletedAt)))
       .orderBy(asc(makeupRoom.sortOrder), asc(makeupRoom.name));
-    return { items: rooms };
+    return {
+      items: rooms.map((r) => ({
+        id: r.id,
+        name: r.name,
+        ...(Array.isArray(r.tags) ? { tags: r.tags } : {}),
+      })),
+    };
   }
 
   /** 某日某化妆间档位状态（仅 confirmed 预约） */
