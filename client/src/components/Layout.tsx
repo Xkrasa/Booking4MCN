@@ -24,7 +24,8 @@ import {
 import { Check, Eye, KeyRound, Menu, X } from "lucide-react";
 import { toast } from "sonner";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
-import { Image } from '@client/src/components/ui/image';
+import { UserAvatarThumb } from "@/components/UserAvatarThumb";
+import { AdminOnboardingBanner } from "@/components/AdminOnboardingBanner";
 import {
   hasPermission,
   useMyRealProfile,
@@ -285,12 +286,7 @@ const Layout = () => {
                   className="flex items-center gap-2 rounded-md hover:bg-accent p-1 pr-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   aria-label={`用户菜单：${displayName}`}
                 >
-                  <Image
-                    src={displayAvatar}
-                    alt={displayName}
-                    loading="eager"
-                    className="size-7 rounded-full object-cover border border-border"
-                  />
+                  <UserAvatarThumb src={displayAvatar} name={displayName} />
                   <span className="text-xs font-medium text-foreground hidden sm:inline">
                     {displayName}
                   </span>
@@ -390,6 +386,15 @@ const Layout = () => {
       )}
 
       <main className="max-w-[1400px] mx-auto px-4 md:px-6 py-6 md:py-8">
+        <AdminOnboardingBanner
+          enabled={
+            isRealAdmin &&
+            !simulatedRole &&
+            (pathname === "/" ||
+              pathname.startsWith("/streamer-booking") ||
+              pathname.startsWith("/admin/schedule"))
+          }
+        />
         <Outlet />
       </main>
 

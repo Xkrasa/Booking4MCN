@@ -15,6 +15,7 @@ import { IsNotEmpty, IsString } from 'class-validator';
 import {
   AUTH_COOKIE_NAME,
   DRIZZLE_DATABASE,
+  resolveCookieSecure,
   signJwt,
   verifyPasswordAsync,
   type PostgresJsDatabase,
@@ -85,7 +86,7 @@ export class LocalAuthController {
     res.cookie(AUTH_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      secure: resolveCookieSecure(),
       path: '/',
       maxAge: 7 * 24 * 3600 * 1000,
     });
@@ -103,7 +104,12 @@ export class LocalAuthController {
   @Post('logout')
   @HttpCode(200)
   logout(@Res({ passthrough: true }) res: Response) {
-    res.clearCookie(AUTH_COOKIE_NAME, { path: '/', httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
+    res.clearCookie(AUTH_COOKIE_NAME, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: resolveCookieSecure(),
+    });
     return { success: true };
   }
 

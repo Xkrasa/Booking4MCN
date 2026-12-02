@@ -30,6 +30,8 @@ services:
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:3000}
       ADMIN_USER_IDS: ${ADMIN_USER_IDS:-1000000000000001}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      # 仅限受信任局域网/本机纯 HTTP 试用时设为 true；公网生产 HTTPS 部署必须保持 false
+      ALLOW_INSECURE_HTTP_COOKIE: ${ALLOW_INSECURE_HTTP_COOKIE:-false}
       NOTIFICATION_WEBHOOK_URL: ${NOTIFICATION_WEBHOOK_URL:-}
       WEBHOOK_ALLOWED_HOSTS: ${WEBHOOK_ALLOWED_HOSTS:-}
     command: ["sh", "-c", "npm run db:migrate:prod && npm run db:seed:prod"]

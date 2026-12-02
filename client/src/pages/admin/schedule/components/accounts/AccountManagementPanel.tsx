@@ -4,9 +4,21 @@ import { KeyRound, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient } from '@/lib/api-client';
 import { extractApiErrorMessage } from '@/lib/api-error';
+import { staffKeys } from '@/api/admin-panel-queries';
 import { DataTable, type DataTableColumn } from '@/components/business-ui/data-table';
 import { FieldChip } from '@/components/business-ui/field-chip';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -17,25 +29,20 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-
-type AccountStatus = 'active' | 'disabled';
-
-interface AccountItem {
-  userId: string;
-  username: string;
-  email: string | null;
-  displayName: string;
-  status: AccountStatus;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface CreateAccountInput {
-  username: string;
-  email?: string;
-  displayName: string;
-  password: string;
-}
+import {
+  ASSIGNABLE_ROLES,
+  ROLES_REQUIRING_DOMAIN_CODE,
+  USER_ROLE_LABELS,
+  type AssignableRoleEnum,
+} from '@shared/staff';
+import type {
+  AccountListItem,
+  AccountStatus,
+  CreateAccountBody,
+  UpdateAccountStatusBody,
+  UpdateAccountStatusResult,
+} from '@shared/account';
+import type { UserRole } from '@shared/user-profile';
 
 const ACCOUNT_QUERY_KEY = ['auth-accounts'];
 
@@ -47,12 +54,16 @@ function formatDate(value: string) {
 export default function AccountManagementPanel() {
   const queryClient = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
-  const [resetTarget, setResetTarget] = useState<AccountItem | null>(null);
+  const [resetTarget, setResetTarget] = useState<AccountListItem | null>(null);
+  const [disableTarget, setDisableTarget] = useState<AccountListItem | null>(null);
+  const [disableStaffChecked, setDisableStaffChecked] = useState(true);
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
+  const [selectedRoles, setSelectedRoles] = useState<Set<UserRole>>(new Set());
+  const [domainCodes, setDomainCodes] = useState<Partial<Record<UserRole, string>>>({});
   const [newPassword, setNewPassword] = useState('');
   const [newPasswordConfirmation, setNewPasswordConfirmation] = useState('');
 
@@ -60,21 +71,24 @@ export default function AccountManagementPanel() {
     queryKey: ACCOUNT_QUERY_KEY,
     queryFn: async () => {
       const res = await apiClient.get('/api/auth/accounts');
-      return res.data as AccountItem[];
+      return res.data as AccountListItem[];
     },
   });
 
-  const invalidateAccounts = async () => {
-    await queryClient.invalidateQueries({ queryKey: ACCOUNT_QUERY_KEY });
+  const invalidateAccountsAndStaff = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ACCOUNT_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: staffKeys.all }),
+    ]);
   };
 
   const createMutation = useMutation({
-    mutationFn: async (input: CreateAccountInput) => {
+    mutationFn: async (input: CreateAccountBody) => {
       const res = await apiClient.post('/api/auth/accounts', input);
       return res.data;
     },
     onSuccess: async () => {
-      await invalidateAccounts();
+      await invalidateAccountsAndStaff();
       setCreateOpen(false);
       toast.success('账号已创建');
     },
@@ -82,13 +96,36 @@ export default function AccountManagementPanel() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: async ({ userId, status }: { userId: string; status: AccountStatus }) => {
-      const res = await apiClient.patch(`/api/auth/accounts/${encodeURIComponent(userId)}/status`, { status });
-      return res.data;
+    mutationFn: async ({
+      userId,
+      status,
+      disableStaff,
+    }: { userId: string } & UpdateAccountStatusBody) => {
+      const body: UpdateAccountStatusBody =
+        disableStaff !== undefined ? { status, disableStaff } : { status };
+      const res = await apiClient.patch(
+        `/api/auth/accounts/${encodeURIComponent(userId)}/status`,
+        body,
+      );
+      return res.data as UpdateAccountStatusResult;
     },
-    onSuccess: async (_result, variables) => {
-      await invalidateAccounts();
-      toast.success(variables.status === 'active' ? '账号已启用' : '账号已停用');
+    onSuccess: async (result, variables) => {
+      await invalidateAccountsAndStaff();
+      setDisableTarget(null);
+      if (variables.status === 'active') {
+        toast.success('账号已启用');
+        return;
+      }
+      if (result?.staffDisabled) {
+        const released = result.releasedBookingCount ?? 0;
+        toast.success(
+          released > 0
+            ? `账号与人员名册已停用（已释放未来调试预约 ${released} 条）`
+            : '账号与人员名册已停用',
+        );
+        return;
+      }
+      toast.success('账号已停用');
     },
     onError: (err) => toast.error(extractApiErrorMessage(err, '更新账号状态失败')),
   });
@@ -116,13 +153,34 @@ export default function AccountManagementPanel() {
     setEmail('');
     setPassword('');
     setPasswordConfirmation('');
+    setSelectedRoles(new Set());
+    setDomainCodes({});
     setCreateOpen(true);
   };
 
-  const openResetDialog = (account: AccountItem) => {
+  const openResetDialog = (account: AccountListItem) => {
     setNewPassword('');
     setNewPasswordConfirmation('');
     setResetTarget(account);
+  };
+
+  const toggleRole = (role: UserRole, checked: boolean) => {
+    setSelectedRoles((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(role);
+      else next.delete(role);
+      return next;
+    });
+  };
+
+  const handleToggleAccountStatus = (row: AccountListItem) => {
+    const nextStatus: AccountStatus = row.status === 'active' ? 'disabled' : 'active';
+    if (nextStatus === 'disabled' && row.staffStatus === 'active') {
+      setDisableStaffChecked(true);
+      setDisableTarget(row);
+      return;
+    }
+    statusMutation.mutate({ userId: row.userId, status: nextStatus });
   };
 
   const handleCreateSubmit = (event: FormEvent) => {
@@ -143,12 +201,22 @@ export default function AccountManagementPanel() {
       toast.error('两次输入的密码不一致');
       return;
     }
-    createMutation.mutate({
+
+    const initialRoles = ASSIGNABLE_ROLES.filter((role) => selectedRoles.has(role)).map((role) => {
+      const trimmedCode = (domainCodes[role] ?? '').trim();
+      return trimmedCode
+        ? { role: role as AssignableRoleEnum, domainCode: trimmedCode }
+        : { role: role as AssignableRoleEnum };
+    });
+
+    const payload: CreateAccountBody = {
       username: username.trim(),
       displayName: displayName.trim(),
       email: email.trim() || undefined,
       password,
-    });
+      ...(initialRoles.length > 0 ? { initialRoles } : {}),
+    };
+    createMutation.mutate(payload);
   };
 
   const handleResetSubmit = (event: FormEvent) => {
@@ -165,7 +233,7 @@ export default function AccountManagementPanel() {
     resetMutation.mutate({ userId: resetTarget.userId, password: newPassword });
   };
 
-  const columns: DataTableColumn<AccountItem>[] = [
+  const columns: DataTableColumn<AccountListItem>[] = [
     {
       key: 'displayName',
       header: '姓名',
@@ -180,6 +248,28 @@ export default function AccountManagementPanel() {
       key: 'email',
       header: '邮箱',
       cell: (row) => row.email || <span className="text-muted-foreground">—</span>,
+    },
+    {
+      key: 'roles',
+      header: '业务角色',
+      cell: (row) => {
+        const activeRoles = (row.roles ?? []).filter((r) => r.active);
+        if (activeRoles.length === 0 && row.staffStatus !== 'disabled') {
+          return <span className="text-muted-foreground">—</span>;
+        }
+        return (
+          <div className="flex flex-wrap items-center gap-1">
+            {activeRoles.map((r) => (
+              <FieldChip key={r.role} family="confirmed">
+                {USER_ROLE_LABELS[r.role] ?? r.role}
+              </FieldChip>
+            ))}
+            {row.staffStatus === 'disabled' && (
+              <FieldChip family="neutral">名册已停用</FieldChip>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'status',
@@ -216,10 +306,7 @@ export default function AccountManagementPanel() {
             variant="outline"
             size="sm"
             disabled={statusMutation.isPending}
-            onClick={() => statusMutation.mutate({
-              userId: row.userId,
-              status: row.status === 'active' ? 'disabled' : 'active',
-            })}
+            onClick={() => handleToggleAccountStatus(row)}
           >
             {row.status === 'active' ? '停用' : '启用'}
           </Button>
@@ -235,7 +322,7 @@ export default function AccountManagementPanel() {
           <div className="space-y-0.5">
             <h2 className="text-sm font-bold text-foreground">账号管理</h2>
             <p className="text-xs text-muted-foreground">
-              创建本地登录账号、启停账号访问权限或重置登录密码
+              创建本地登录账号、同步名册初始角色或启停访问权限
             </p>
           </div>
           <Button type="button" size="sm" onClick={openCreateDialog} className="rounded-md">
@@ -261,7 +348,7 @@ export default function AccountManagementPanel() {
         <DialogContent className="rounded-lg">
           <DialogHeader>
             <DialogTitle>新增账号</DialogTitle>
-            <DialogDescription>创建后请将初始密码安全地告知使用人</DialogDescription>
+            <DialogDescription>创建后同步进入人员名册，请将初始密码安全告知使用人</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateSubmit} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -328,6 +415,45 @@ export default function AccountManagementPanel() {
               </div>
             </div>
             <p className="text-xs text-muted-foreground">密码长度须为 12 到 128 个字符</p>
+
+            <div className="space-y-2 rounded-md border border-border p-3">
+              <div className="space-y-0.5">
+                <Label className="text-xs">初始业务角色（选填）</Label>
+                <p className="text-xs text-muted-foreground">
+                  未勾选时将按默认「运营」建档并记为待确认；管理员权限仅通过部署配置 ADMIN_USER_IDS 授予
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {ASSIGNABLE_ROLES.map((role) => {
+                  const checked = selectedRoles.has(role);
+                  const needsDomain = ROLES_REQUIRING_DOMAIN_CODE.includes(role);
+                  return (
+                    <div key={role} className="space-y-1.5">
+                      <label className="flex items-center gap-2 text-xs text-foreground cursor-pointer">
+                        <Checkbox
+                          id={`account-role-${role}`}
+                          checked={checked}
+                          onCheckedChange={(val) => toggleRole(role, val === true)}
+                        />
+                        <span>{USER_ROLE_LABELS[role]}</span>
+                      </label>
+                      {checked && needsDomain && (
+                        <Input
+                          value={domainCodes[role] ?? ''}
+                          onChange={(event) =>
+                            setDomainCodes((prev) => ({ ...prev, [role]: event.target.value }))
+                          }
+                          placeholder="域内标识（留空自动生成）"
+                          maxLength={64}
+                          className="h-7 text-xs"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 取消
@@ -387,6 +513,42 @@ export default function AccountManagementPanel() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={Boolean(disableTarget)} onOpenChange={(open) => !open && setDisableTarget(null)}>
+        <AlertDialogContent className="rounded-lg">
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认停用账号「{disableTarget?.displayName}」？</AlertDialogTitle>
+            <AlertDialogDescription>
+              停用后将立即撤销该账号的所有活跃会话并禁止登录。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <label className="flex items-start gap-2 rounded-md border border-border p-3 text-xs text-foreground cursor-pointer">
+            <Checkbox
+              id="disable-staff-checkbox"
+              checked={disableStaffChecked}
+              onCheckedChange={(val) => setDisableStaffChecked(val === true)}
+              className="mt-0.5"
+            />
+            <span>同时停用人员名册（如为调试师将释放其未来调试预约）</span>
+          </label>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={statusMutation.isPending}
+              onClick={() => {
+                if (!disableTarget) return;
+                statusMutation.mutate({
+                  userId: disableTarget.userId,
+                  status: 'disabled',
+                  disableStaff: disableStaffChecked,
+                });
+              }}
+            >
+              确认停用
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

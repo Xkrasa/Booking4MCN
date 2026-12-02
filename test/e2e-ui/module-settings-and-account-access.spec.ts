@@ -223,6 +223,9 @@ test.describe('Issue 07 · 本地账号管理入口与自助改密', () => {
       waitUntil: 'domcontentloaded',
     });
     await expect(page.getByRole('heading', { name: '账号管理', exact: true })).toBeVisible();
+    const userMenuBtn = page.getByRole('button', { name: '用户菜单：管理员乙' });
+    await expect(userMenuBtn.locator('img')).toHaveCount(0);
+    await expect(userMenuBtn.getByRole('img', { name: '管理员乙' })).toHaveText('管');
     await page.getByRole('button', { name: '新增账号', exact: true }).click();
 
     const dialog = page.getByRole('dialog');

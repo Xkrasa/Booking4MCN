@@ -12,6 +12,7 @@
 - `PORT`（或 `SERVER_PORT`）默认为 `3000`；Compose 宿主端口由 `APP_PORT` 控制。
 - `DB_POOL_MAX` 为 1–100；`CORS_ORIGINS` 只接受逗号分隔的精确 HTTP(S) Origin，不接受 `*`。
 - `TRUST_PROXY=true` 仅用于可信的一层反向代理，否则客户端 IP 与限流判断可能被误导。
+- `ALLOW_INSECURE_HTTP_COOKIE`：生产环境默认关闭（会话 Cookie 强制 `Secure=true`）；仅在受信任局域网 IP 或本机 Docker 纯 HTTP 试用场景下可显式设为 `true`，切勿用于公网生产环境。
 - 管理员来自 `ADMIN_USER_IDS`，其他业务角色来自人员名册。`ADMIN_NOTIFY_OPEN_IDS`、`REPLACEMENT_ALERT_RECEIVERS` 等通知接收配置不改变授权。
 
 完整可选集成变量见 [.env.example](../.env.example) 和 [README 集成限制](../README.md#可选集成与未验证限制)。旧版姓名角色变量只作兼容入口，新部署应使用不可变用户 ID 名册授权。
@@ -105,7 +106,7 @@ pg_restore --dbname="$RESTORE_DATABASE_URL" --clean --if-exists --no-owner --sin
 - Compose：`docker compose ps`、`docker compose logs init`、`docker compose logs app`。
 - 本地：先核对 Node 精确版本、PostgreSQL 数据库/角色、`DATABASE_URL`、端口和迁移是否完成。
 - 管理员 403：核对登录账号对应的不可变 `userId` 是否在 `ADMIN_USER_IDS`；新建账号或修改显示名不会自动授权。
-- 生产 HTTP 登录后无会话：检查是否经 HTTPS 访问；Secure Cookie 不能按普通 HTTP 浏览器会话处理。
+- 生产 HTTP 登录后无会话：生产模式默认下发 `Secure` Cookie，普通 `http://` 访问会被浏览器静默丢弃。公网部署请接入 HTTPS 反向代理；若仅在受信任局域网或本机 Docker 做纯 HTTP 试用，可在 `.env` 中显式设置 `ALLOW_INSECURE_HTTP_COOKIE=true` 后重启容器（切勿在公网开启）。
 - 图片 403：图片不是公共资源；核对上传者、关联业务对象与当前角色。图片丢失时同时检查上传卷和数据库元数据。
 - 外部数仓不可用：本地主播档案仍可用于档案筛选，但流水、时长、榜单和自动考勤等外部数据能力会降级；不得手工填造“联调成功”。
 - 通知失败：检查飞书凭据/接收人或 Webhook HTTPS 与主机白名单，不在公开日志中粘贴 token、Cookie、`open_id` 或完整载荷。

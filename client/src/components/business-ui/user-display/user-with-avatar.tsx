@@ -13,6 +13,7 @@ import { normalizeUser, getI18nText } from '@client/src/components/business-ui/u
 import type { User } from '@client/src/components/business-ui/types/user';
 import { useUsersByIds } from '@client/src/components/business-ui/api/users/queries';
 import { cn } from '@/lib/utils';
+import { resolveAvatarDisplay } from '@shared/avatar-display';
 import {
   Avatar,
   AvatarFallback,
@@ -130,6 +131,7 @@ export function UserWithAvatar({
 
   // 直接使用已合并的 name，通过 getI18nText 处理国际化
   const displayName = isLoading ? '' : (getI18nText(name) || '无效人员');
+  const avatarDisplay = resolveAvatarDisplay(avatar, displayName);
   const formatSize = ['small', 'medium', 'large'].includes(size)
     ? size
     : 'medium';
@@ -142,10 +144,14 @@ export function UserWithAvatar({
       )}
     >
       <Avatar className={cn(avatarVariants({ size: formatSize }))}>
-        <AvatarImage className="m-0" src={avatar} alt={displayName} />
+        {avatarDisplay.kind === 'image' && (
+          <AvatarImage className="m-0" src={avatarDisplay.src} alt={displayName} />
+        )}
         <AvatarFallback
           className={cn(avatarFallbackVariants({ size: formatSize }))}
-        />
+        >
+          {avatarDisplay.initial}
+        </AvatarFallback>
       </Avatar>
       {showLabel && (
         <OverflowTooltipText

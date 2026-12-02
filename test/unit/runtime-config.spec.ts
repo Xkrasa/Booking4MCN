@@ -1,4 +1,8 @@
-import { assertInitialPasswordPolicy, parseRuntimeConfig } from '@server/platform/runtime-config';
+import {
+  assertInitialPasswordPolicy,
+  parseRuntimeConfig,
+  resolveCookieSecure,
+} from '@server/platform/runtime-config';
 
 const base = {
   NODE_ENV: 'production',
@@ -27,6 +31,14 @@ describe('生产运行配置', () => {
     expect(parseRuntimeConfig(base).trustProxy).toBe(false);
     expect(parseRuntimeConfig({ ...base, TRUST_PROXY: '1' }).trustProxy).toBe(false);
     expect(parseRuntimeConfig({ ...base, TRUST_PROXY: 'true' }).trustProxy).toBe(true);
+  });
+
+  it('生产默认启用 Secure Cookie，仅显式 ALLOW_INSECURE_HTTP_COOKIE=true 放行纯 HTTP 试用', () => {
+    expect(parseRuntimeConfig(base).cookieSecure).toBe(true);
+    expect(parseRuntimeConfig({ ...base, ALLOW_INSECURE_HTTP_COOKIE: '1' }).cookieSecure).toBe(true);
+    expect(parseRuntimeConfig({ ...base, ALLOW_INSECURE_HTTP_COOKIE: 'true' }).cookieSecure).toBe(false);
+    expect(resolveCookieSecure({ NODE_ENV: 'development' })).toBe(false);
+    expect(resolveCookieSecure({ NODE_ENV: 'test', ALLOW_INSECURE_HTTP_COOKIE: 'false' })).toBe(false);
   });
 
   it('生产缺少或弱初始管理员密码时拒绝启动', () => {

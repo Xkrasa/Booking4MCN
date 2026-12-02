@@ -313,11 +313,12 @@ export const approvalKeys = {
   pending: () => [...approvalKeys.all, 'pending'] as const,
 };
 
-export function usePendingApprovals() {
+export function usePendingApprovals(enabled = true) {
   return useQuery({
     queryKey: approvalKeys.pending(),
     queryFn: async () => (await getPendingApprovals()).items,
     staleTime: 30 * 1000,
+    enabled,
   });
 }
 

@@ -22,6 +22,11 @@ async function bootstrap() {
     disableSwagger: true,
   });
   const logger = new Logger('Bootstrap');
+  if (process.env.NODE_ENV === 'production' && !config.cookieSecure) {
+    logger.warn(
+      '当前已启用 ALLOW_INSECURE_HTTP_COOKIE=true：会话 Cookie 未设置 Secure 标记，仅限受信任局域网/本机纯 HTTP 试用，切勿用于公网生产环境。',
+    );
+  }
   const host = process.env.SERVER_HOST || '0.0.0.0';
   const port = config.port;
 

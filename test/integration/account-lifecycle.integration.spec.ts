@@ -225,10 +225,12 @@ describeIntegration(
       expect(userId).not.toBe(EMAIL);
       expect(await accountVersion(userId)).toBe(0);
 
-      const beforeFirstLogin = await sqlClient<{ count: number }[]>`
-      select count(*)::int as count from staff where user_id = ${userId}
-    `;
-      expect(beforeFirstLogin[0].count).toBe(0);
+      // OPT-03：建号即同步登记到名册（默认 operator 且 reviewed_at 为 NULL）
+      const beforeFirstLogin = await sqlClient<
+        { id: string; user_id: string; reviewed_at: Date | null }[]
+      >`select id, user_id, reviewed_at from staff where user_id = ${userId}`;
+      expect(beforeFirstLogin).toHaveLength(1);
+      expect(beforeFirstLogin[0].reviewed_at).toBeNull();
 
       const firstLogin = await login(USERNAME, INITIAL_PASSWORD);
       expect(firstLogin.body.user).toMatchObject({
@@ -241,6 +243,7 @@ describeIntegration(
         { id: string; user_id: string; reviewed_at: Date | null }[]
       >`select id, user_id, reviewed_at from staff where user_id = ${userId}`;
       expect(staffAfterLogin).toHaveLength(1);
+      expect(staffAfterLogin[0].id).toBe(beforeFirstLogin[0].id);
       expect(staffAfterLogin[0].reviewed_at).toBeNull();
       const staffId = staffAfterLogin[0].id;
 
@@ -452,6 +455,79 @@ describeIntegration(
       expect(accountVersionCount.count).toBe(1);
       expect(await accountVersion(account.user_id)).toBe(5);
       await login(USERNAME, FINAL_PASSWORD);
+    });
+
+    it('建号带初始角色立即入名册且首登不覆盖；禁止授予 admin；停用可联动名册', async () => {
+      const adminAttempt = await request('/api/auth/accounts', {
+        token: admin.token,
+        body: {
+          username: 'it.admin.escalation',
+          displayName: '越权管理员',
+          password: INITIAL_PASSWORD,
+          initialRoles: [{ role: 'admin' }],
+        },
+      });
+      expect(adminAttempt.status).toBe(400);
+
+      const createdRes = await request('/api/auth/accounts', {
+        token: admin.token,
+        body: {
+          username: 'it.debug.tech',
+          displayName: '新建调试师',
+          password: INITIAL_PASSWORD,
+          initialRoles: [{ role: 'debug_technician', domainCode: 'it-debug-tech' }],
+        },
+      });
+      expect(createdRes.status).toBe(201);
+      const created = (await createdRes.json()) as AccountResponse;
+
+      const rosterBeforeLoginRes = await request('/api/admin/staff', {
+        token: admin.token,
+      });
+      expect(rosterBeforeLoginRes.status).toBe(200);
+      const rosterBeforeLogin = (await rosterBeforeLoginRes.json()) as StaffListResponse;
+      const memberBeforeLogin = rosterBeforeLogin.items.find(
+        (item) => item.userId === created.userId,
+      );
+      expect(memberBeforeLogin).toBeTruthy();
+      expect(memberBeforeLogin?.reviewedAt).not.toBeNull();
+      expect(memberBeforeLogin?.roles).toEqual([
+        expect.objectContaining({
+          role: 'debug_technician',
+          active: true,
+          domainCode: 'it-debug-tech',
+        }),
+      ]);
+
+      await login('it.debug.tech', INITIAL_PASSWORD);
+      const rosterAfterLoginRes = await request('/api/admin/staff', {
+        token: admin.token,
+      });
+      const rosterAfterLogin = (await rosterAfterLoginRes.json()) as StaffListResponse;
+      const memberAfterLogin = rosterAfterLogin.items.find(
+        (item) => item.userId === created.userId,
+      );
+      expect(memberAfterLogin?.roles.map((r) => r.role)).toEqual(['debug_technician']);
+
+      const disableRes = await request(`/api/auth/accounts/${created.userId}/status`, {
+        method: 'PATCH',
+        token: admin.token,
+        body: { status: 'disabled', disableStaff: true },
+      });
+      expect(disableRes.status).toBe(200);
+      expect(await disableRes.json()).toMatchObject({
+        userId: created.userId,
+        status: 'disabled',
+        staffDisabled: true,
+      });
+
+      const rosterAfterDisableRes = await request('/api/admin/staff', {
+        token: admin.token,
+      });
+      const rosterAfterDisable = (await rosterAfterDisableRes.json()) as StaffListResponse;
+      expect(
+        rosterAfterDisable.items.find((item) => item.userId === created.userId)?.status,
+      ).toBe('disabled');
     });
   },
 );

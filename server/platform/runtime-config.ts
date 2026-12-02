@@ -16,6 +16,18 @@ export interface RuntimeConfig {
   uploadDir: string;
   corsOrigins: string[];
   trustProxy: boolean;
+  cookieSecure: boolean;
+}
+
+/**
+ * 解析会话 Cookie 的 Secure 属性：
+ * 生产环境默认强制 Secure=true（fail-closed）；仅在显式配置
+ * `ALLOW_INSECURE_HTTP_COOKIE=true` 时允许内网/本机纯 HTTP 试用，
+ * 非生产环境始终为 false，确保登录与登出 clearCookie 属性一致。
+ */
+export function resolveCookieSecure(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.NODE_ENV !== 'production') return false;
+  return env.ALLOW_INSECURE_HTTP_COOKIE !== 'true';
 }
 
 function required(value: string | undefined, name: string): string {
@@ -63,6 +75,7 @@ export function parseRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Runtim
     uploadDir: env.UPLOAD_DIR?.trim() || 'uploads',
     corsOrigins,
     trustProxy: env.TRUST_PROXY === 'true',
+    cookieSecure: resolveCookieSecure(env),
   };
 }
 
